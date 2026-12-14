@@ -16,6 +16,7 @@ import {
 import { requireStaff } from "@/Libs/Auth";
 import { money } from "@/Libs/Money";
 import { lastOrder, products, syncPayments, tables, type Item } from "@/Libs/Pos";
+import { ChargeCards, ChargeForm } from "../../charges";
 import { DeviceStatus, DiscountRow, ItemLines, Row } from "../../lines";
 import { badge, button, buttonDanger, buttonIcon, buttonPrimary, card, eyebrow, input } from "../../ui";
 
@@ -198,6 +199,8 @@ async function TableOrder({ params }: PageProps<"/mesa/[id]">) {
             )}
           </section>
 
+          {order && <ChargeCards order={order} />}
+
           {order && order.paid.length > 0 && (
             <section className={card}>
               <h2 className="text-base font-semibold text-stone-900">Pagos recibidos</h2>
@@ -249,11 +252,15 @@ async function TableOrder({ params }: PageProps<"/mesa/[id]">) {
           )}
           {order?.pending ? (
             <section className={`${card} border-sky-200 bg-gradient-to-br from-sky-50 to-white`}>
-              <p className="text-sm font-semibold text-sky-900">Cobro en curso</p>
+              <p className="text-sm font-semibold text-sky-900">
+                {order.charges.length > 1 ? `${order.charges.length} cobros en curso` : "Cobro en curso"}
+              </p>
               <p className="mt-1 text-sm leading-relaxed text-stone-600">
-                La pantalla está cobrando{" "}
-                <span className="font-semibold text-stone-900">{money(order.pending.amountCents)}</span>.
-                Cancela el cobro para cambiar la cuenta.
+                Por cobrar:{" "}
+                <span className="font-semibold text-stone-900">
+                  {money(order.charges.reduce((sum, charge) => sum + charge.amountCents, 0))}
+                </span>
+                . Cancela los cobros para cambiar la cuenta.
               </p>
               <ActionForm
                 action={cancelCharge}
@@ -262,7 +269,9 @@ async function TableOrder({ params }: PageProps<"/mesa/[id]">) {
                 className="mt-3"
               >
                 <input type="hidden" name="tableId" value={id} />
-                <button className={`${button} w-full`}>Cancelar cobro</button>
+                <button className={`${button} w-full`}>
+                  {order.charges.length > 1 ? "Cancelar todos los cobros" : "Cancelar cobro"}
+                </button>
               </ActionForm>
             </section>
           ) : (
@@ -285,6 +294,8 @@ async function TableOrder({ params }: PageProps<"/mesa/[id]">) {
               </ActionForm>
             </section>
           )}
+
+          {order && <ChargeForm order={order} />}
 
           {order && order.items.length > 0 && (
             <section className={`${card} flex flex-col gap-4`}>

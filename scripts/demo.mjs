@@ -27,6 +27,12 @@ const server = http.createServer(async (req, res) => {
 
   // API de pey.
   if (down) return reply(503, { error: { type: "SERVICE_UNAVAILABLE" } });
+  if (req.url === "/codi/pn") {
+    const IDC = String(qrs.push({ amount: JSON.parse(body).amount }) - 1);
+    return reply(200, { transactionId: `pn${IDC}`, codiId: IDC });
+  }
+  const push = resource === "/transaction" && id.startsWith("pn") && qrs[id.slice(2)];
+  if (push) return reply(200, { status: push.paid ? "PAID" : "PENDING" });
   if (req.url === "/codi/qr") {
     const IDC = String(qrs.push({ amount: JSON.parse(body).amount }) - 1);
     return reply(201, { id: IDC, qrString: JSON.stringify({ TYP: 1, IDC }) });

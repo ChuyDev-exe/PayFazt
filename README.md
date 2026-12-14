@@ -158,6 +158,16 @@ Ten en cuenta:
 - **Efectivo:** el comensal pide el cobro y el personal lo confirma desde el panel.
 - **Caja:** el personal cobra lo que falte desde la cuenta.
 
+### Cobrar desde el panel
+
+Si la pantalla de la mesa falla, en **Editar cuenta** el personal cobra a cada comensal por separado: elige lo que consumió y su propina, y genera su cobro. Puede haber varios a la vez, y cada tarjeta muestra lo que consumió, su parte del descuento, la propina y el total.
+
+- **Generar QR:** el comensal lo escanea en la pantalla con la app de su banco.
+- **Enviar al celular:** con su número de 10 dígitos, el cobro de CoDi le llega a la app de su banco y solo lo aprueba. Se guardan solo los últimos 4 dígitos.
+- **Pagar con efectivo:** si no puede pagar con su banco, el personal recibe el dinero y lo confirma; su QR se cancela.
+
+Cuando pey confirma un pago, el panel se actualiza solo en unos segundos.
+
 ### Descuentos y cancelación
 
 - **Descuento** en porcentaje o pesos a toda la cuenta. Reemplaza al anterior.

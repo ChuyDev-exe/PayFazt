@@ -187,6 +187,27 @@ export async function setDiscount(_: State, form: FormData) {
   );
 }
 
+export async function chargeShare(_: State, form: FormData) {
+  // Un campo qty-<id del platillo> por cada platillo que falta pagar.
+  const selection = [...form.entries()]
+    .filter(([key, value]) => key.startsWith("qty-") && Number(value) > 0)
+    .map(([key, value]) => ({ itemId: Number(key.slice(4)), quantity: Number(value) }));
+  const method = form.get("method");
+  // El celular solo cuenta si tocaron "Enviar al celular"; se aceptan espacios y guiones.
+  const phone = method === "celular" ? text(form, "phone").replace(/[\s-]/g, "") : undefined;
+  return staff(() =>
+    pos.chargeShare(Number(form.get("id")), Number(form.get("tipPercent")), selection, method === "efectivo" ? "efectivo" : "codi", phone),
+  );
+}
+
+export async function payShareInCash(_: State, form: FormData) {
+  return staff(() => pos.payShareInCash(Number(form.get("id"))));
+}
+
+export async function cancelShare(_: State, form: FormData) {
+  return staff(() => pos.cancelShare(Number(form.get("id"))));
+}
+
 export async function confirmCash(_: State, form: FormData) {
   return staff(() => pos.confirmCash(Number(form.get("id"))));
 }

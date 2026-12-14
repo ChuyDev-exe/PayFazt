@@ -85,7 +85,10 @@ CREATE TABLE IF NOT EXISTS payments (
   expires_at BIGINT,
   checked_at BIGINT NOT NULL DEFAULT 0
 );
-CREATE UNIQUE INDEX IF NOT EXISTS one_pending_payment ON payments(order_id) WHERE status = 'pending';
+-- Desde el panel se puede cobrar a varios comensales a la vez.
+DROP INDEX IF EXISTS one_pending_payment;
+-- Cobro mandado al celular: solo los últimos 4 dígitos, para reconocerlo en el panel.
+ALTER TABLE payments ADD COLUMN IF NOT EXISTS phone TEXT;
 CREATE TABLE IF NOT EXISTS payment_items (
   payment_id INTEGER NOT NULL REFERENCES payments(id),
   item_id INTEGER NOT NULL REFERENCES order_items(id),

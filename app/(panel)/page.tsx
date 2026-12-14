@@ -18,8 +18,7 @@ import {
 import { requireStaff } from "@/Libs/Auth";
 import { money } from "@/Libs/Money";
 import { openOrders, closedOrders, salesReport, syncPayments, tables, chairGroups, restaurant, type Item } from "@/Libs/Pos";
-import { qrRows } from "@/Libs/Qr";
-import { DeviceStatus, DiscountRow, ItemLines } from "./lines";
+import { DeviceStatus, DiscountRow, ItemLines, Qr } from "./lines";
 import { CreateTableForm } from "./forms";
 import { badge, button, buttonPrimary, buttonSuccess, card, eyebrow } from "./ui";
 
@@ -39,22 +38,6 @@ function orderStatus(order: OpenOrder) {
   if (order.pending?.method === "efectivo") return statusStyles.cash;
   if (order.pending || order.status === "paying") return statusStyles.paying;
   return order.items.length ? statusStyles.open : statusStyles.assigned;
-}
-
-function Qr({ text, label }: { text: string; label: string }) {
-  const rows = qrRows(text);
-  const path = rows.flatMap((row, y) => [...row].map((cell, x) => (cell === "1" ? `M${x} ${y}h1v1h-1z` : ""))).join("");
-  return (
-    <svg
-      role="img"
-      aria-label={label}
-      viewBox={`0 0 ${rows.length} ${rows.length}`}
-      shapeRendering="crispEdges"
-      className="mx-auto w-40 rounded-lg bg-white"
-    >
-      <path d={path} />
-    </svg>
-  );
 }
 
 function DeliverButton({ orderId, items, label }: { orderId: number; items: Item[]; label: string }) {
@@ -172,6 +155,9 @@ function OrderCard({ order, table }: { order: OpenOrder; table: DiningTable }) {
             <p className="mt-2 text-center text-sm font-semibold text-sky-900">
               Por pagar: {money(order.pending.amountCents)}
             </p>
+            {order.charges.length > 1 && (
+              <p className="text-center text-xs text-sky-800">Y {order.charges.length - 1} cobros más en Editar cuenta.</p>
+            )}
           </div>
         )}
       </div>

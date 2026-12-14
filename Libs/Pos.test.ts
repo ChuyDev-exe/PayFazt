@@ -14,6 +14,11 @@ mock.method(globalThis, "fetch", async (url: string, init: RequestInit) => {
   if (offline === "falla") throw new TypeError("fetch failed");
   if (offline === "cuelga") return new Promise<Response>(() => {});
   if (peyDown) return new Response("caído", { status: 503 });
+  if (init.method === "POST" && url.endsWith("/codi/pn")) {
+    qrs.push(JSON.parse(init.body as string).amount);
+    return Response.json({ transactionId: `qr${qrs.length}`, codiId: String(qrs.length) });
+  }
+  if (url.includes("/transaction/qr")) return Response.json({ status: paid.has(url.split("/").at(-1)!) ? "PAID" : "PENDING" });
   if (init.method === "POST") {
     qrs.push(JSON.parse(init.body as string).amount);
     return Response.json({ id: `qr${qrs.length}`, qrString: `contenido${qrs.length}` }, { status: 201 });
@@ -623,6 +628,71 @@ test("no se cancela una cuenta con dinero recibido", async () => {
   paid.add(`qr${qrs.length}`);
   await assert.rejects(pos.cancelOrder(order.id), status(409));
   assert.equal((await pos.getOrder(order.id)).status, "paid");
+});
+
+test("el personal cobra a tres comensales a la vez, uno en efectivo", async () => {
+  const mesa = await newTable();
+  await pos.addItem(mesa, taco.id, 3);
+  await pos.addItem(mesa, agua.id, 2);
+  const { id, items: [tacos, aguas] } = await pos.placeOrder(mesa); // 3 × 25.50 + 2 × 30.00 = 136.50
+  await pos.setDiscount(id, null, 1000);
+  await assert.rejects(pos.chargeShare(id, 10, [], "codi"), status(422));
+
+  // Tres QR en pantalla al mismo tiempo, cada uno con lo suyo.
+  let order = await pos.chargeShare(id, 10, [{ itemId: tacos.id, quantity: 2 }], "codi");
+  order = await pos.chargeShare(id, 0, [{ itemId: tacos.id, quantity: 1 }, { itemId: aguas.id, quantity: 1 }], "codi");
+  await assert.rejects(pos.chargeShare(id, 0, [{ itemId: tacos.id, quantity: 1 }], "codi"), status(422));
+  order = await pos.chargeShare(id, 15, [{ itemId: aguas.id, quantity: 1 }], "codi");
+  assert.equal(order.charges.length, 3);
+  assert.deepEqual(order.charges[0].items, [{ itemId: tacos.id, quantity: 2 }]);
+  // El descuento se reparte completo entre los tres.
+  assert.equal(order.charges.reduce((sum, c) => sum + c.discountCents, 0), 1000);
+  assert.equal(order.charges.reduce((sum, c) => sum + c.baseCents, 0), 13650 - 1000);
+  assert.equal(order.charges[0].tipCents, Math.round(order.charges[0].baseCents / 10));
+  // Mientras tanto, la pantalla de la mesa no puede cobrar otra vez.
+  await assert.rejects(pos.createPayment(mesa, 0), status(409));
+
+  // Paga el primero con su QR; el segundo no tiene banco y paga en efectivo.
+  const [primero, segundo, tercero] = order.charges;
+  paid.add(`qr${qrs.length - 2}`);
+  await pos.syncPayments(id, 0);
+  order = await pos.payShareInCash(segundo.id);
+  assert.equal(order.paid.length, 2);
+  assert.equal(order.paid[1].method, "efectivo");
+  assert.equal(order.paid[1].baseCents + order.paid[1].tipCents, segundo.amountCents);
+  await assert.rejects(pos.payShareInCash(primero.id), status(409));
+  assert.equal(order.status, "paying");
+
+  // El tercero se arrepiente y vuelve a cobrarse.
+  order = await pos.cancelShare(tercero.id);
+  assert.equal(order.charges.length, 0);
+  await assert.rejects(pos.cancelShare(tercero.id), status(409));
+  order = await pos.chargeShare(id, 0, [{ itemId: aguas.id, quantity: 1 }], "efectivo");
+  order = await pos.confirmCash(order.charges[0].id);
+  assert.equal(order.status, "paid");
+  assert.deepEqual([order.paidCents, order.totalCents, order.overpaidCents], [12650, 12650, 0]);
+});
+
+test("cobro de CoDi mandado al celular", async () => {
+  const mesa = await newTable();
+  const { id, items: [tacos] } = await pide(mesa, taco.id, 2);
+  const line = [{ itemId: tacos.id, quantity: 1 }];
+  for (const malo of ["123", "55 1234 567", "abcdefghij"])
+    await assert.rejects(pos.chargeShare(id, 0, line, "codi", malo), status(422));
+  let order = await pos.chargeShare(id, 10, line, "codi", "5512345678");
+  const [push] = order.charges;
+  assert.deepEqual([push.phone, push.qrString], ["5678", null]);
+  assert.equal(qrs.at(-1), 28.05);
+  order = await pos.chargeShare(id, 0, line, "codi");
+  assert.equal(order.charges.length, 2);
+
+  // Aprueba en su banco: el POS lo ve en la siguiente consulta a pey.
+  await pos.syncPayments(id, 0);
+  assert.equal((await pos.getOrder(id)).paid.length, 0);
+  paid.add(`qr${qrs.length - 1}`);
+  await pos.syncPayments(id, 0);
+  order = await pos.getOrder(id);
+  assert.deepEqual([order.paid.length, order.paid[0].phone, order.status], [1, "5678", "paying"]);
 });
 
 test("diseño del salón: posición, forma, sillas y borrado", async () => {

@@ -1,6 +1,6 @@
 import { createHash, randomInt, randomUUID } from "node:crypto";
 import { setTimeout } from "node:timers/promises";
-import { createQr, NoConnection, paidCents } from "./Codi.ts";
+import { createQr, NoConnection, paidCents, pushPaid, sendPush } from "./Codi.ts";
 import { all, changeVersion, get, nextChange, run, runQuiet, transaction } from "./Db.ts";
 import { isDevicePhoto, normalizePhotoUrl, PHOTO_MAX_BYTES, PHOTO_PX, PHOTO_URL_MAX } from "./Photo.ts";
 import { MENU_IMPORT_MAX_ROWS, type ImportedProduct } from "./MenuImport.ts";
@@ -113,6 +113,8 @@ export type Payment = {
   discountCents: number;
   createdAt: number;
   qrString: string | null;
+  /** Últimos 4 dígitos del celular al que se mandó el cobro. */
+  phone: string | null;
 };
 export type Selection = { itemId: number; quantity: number }[];
 
@@ -567,12 +569,22 @@ export async function getOrder(id: number) {
   )).map((i) => ({ ...i, ...readOptions(i.options), ordered: !!i.ordered, delivered: !!i.delivered }));
   const payments = await all<Payment>(
     `SELECT id, method, status, base_cents AS "baseCents", tip_cents AS "tipCents", discount_cents AS "discountCents",
-       created_at AS "createdAt", qr_string AS "qrString"
+       created_at AS "createdAt", qr_string AS "qrString", phone
      FROM payments WHERE order_id = $1 AND status <> 'void' ORDER BY id`,
     id,
   );
   const paid = payments.filter((p) => p.status === "paid");
-  const pending = payments.find((p) => p.status === "pending");
+  const charging = payments.filter((p) => p.status === "pending");
+  const pending = charging[0];
+  // Qué platillos cubre cada cobro en curso; solo hace falta mientras haya alguno.
+  const lines = charging.length
+    ? await all<{ paymentId: number; itemId: number; quantity: number }>(
+        `SELECT pi.payment_id AS "paymentId", pi.item_id AS "itemId", pi.quantity
+         FROM payment_items pi JOIN payments p ON p.id = pi.payment_id
+         WHERE p.order_id = $1 AND p.status = 'pending'`,
+        id,
+      )
+    : [];
   const subtotalCents = items.reduce((sum, i) => sum + i.priceCents * i.quantity, 0);
   const discount = fixedDiscount + Math.round((subtotalCents * order.discountPercent) / 100);
   const granted = payments.reduce((sum, p) => sum + p.discountCents, 0);
@@ -596,12 +608,25 @@ export async function getOrder(id: number) {
     tipCents: paid.reduce((sum, p) => sum + p.tipCents, 0),
     /** Pasa si pagan un QR cancelado cuyos platillos ya cubrió otro pago. */
     overpaidCents: Math.max(0, paidCents - totalCents),
+    /** El primer cobro en curso: el que muestra la pantalla. */
     pending: pending && {
       id: pending.id,
       method: pending.method,
       amountCents: pending.baseCents + pending.tipCents,
       qrString: pending.qrString,
     },
+    /** Todos los cobros en curso, con lo que cubre cada uno. Desde el panel puede haber varios. */
+    charges: charging.map((p) => ({
+      id: p.id,
+      method: p.method,
+      baseCents: p.baseCents,
+      tipCents: p.tipCents,
+      discountCents: p.discountCents,
+      amountCents: p.baseCents + p.tipCents,
+      qrString: p.qrString,
+      phone: p.phone,
+      items: lines.filter((l) => l.paymentId === p.id).map(({ itemId, quantity }) => ({ itemId, quantity })),
+    })),
   };
 }
 
@@ -815,9 +840,9 @@ export async function cancelOrder(orderId: number) {
 
 // --- Pagos ---
 
-/** Qué cubriría un pago: la selección del comensal o, sin ella, todo lo que falta. */
-function quote(order: Order, selection?: unknown) {
-  if (order.pending) throw new PosError(409, "Ya hay un QR esperando pago");
+/** Qué cubriría un pago: la selección del comensal o, sin ella, todo lo que falta. Con `several`, aunque haya otros cobros en curso. */
+function quote(order: Order, selection?: unknown, several = false) {
+  if (order.pending && !several) throw new PosError(409, "Ya hay un QR esperando pago");
   if (order.items.some((i) => !i.ordered)) throw new PosError(409, "Hay platillos sin ordenar. Ordénalos o quítalos");
   const lines = new Map<number, number>();
   if (selection === undefined) {
@@ -838,12 +863,17 @@ function quote(order: Order, selection?: unknown) {
   return { lines, baseCents: grossCents - discountCents, discountCents };
 }
 
-async function insertPayment(orderId: number, lines: Map<number, number>, p: Omit<Payment, "id" | "createdAt"> & { codiId: string | null }) {
+async function insertPayment(
+  orderId: number,
+  lines: Map<number, number>,
+  p: Omit<Payment, "id" | "createdAt" | "phone"> & { codiId: string | null; phone?: string | null },
+) {
   const now = Date.now();
   const { rows } = await run<{ id: number }>(
-    `INSERT INTO payments (order_id, method, status, base_cents, tip_cents, discount_cents, created_at, codi_id, qr_string, expires_at)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING id`,
+    `INSERT INTO payments (order_id, method, status, base_cents, tip_cents, discount_cents, created_at, codi_id, qr_string, expires_at, phone)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) RETURNING id`,
     orderId, p.method, p.status, p.baseCents, p.tipCents, p.discountCents, now, p.codiId, p.qrString, now + QR_SECONDS * 1000,
+    p.phone ?? null,
   );
   for (const [itemId, quantity] of lines)
     await run("INSERT INTO payment_items (payment_id, item_id, quantity) VALUES ($1, $2, $3)", rows[0].id, itemId, quantity);
@@ -855,47 +885,102 @@ function checkCharge(baseCents: number) {
   if (!baseCents) throw new PosError(409, "No hay nada por cobrar. Pide al personal que cierre la cuenta");
 }
 
-/** Genera el QR de toda la cuenta o, con `selection`, el de un comensal. */
-export async function createPayment(tableId: number, tipPercent: unknown, selection?: unknown) {
+/**
+ * Deja en curso el cobro de lo elegido: con QR de CoDi, con CoDi mandado al celular (`phone`)
+ * o en efectivo, que confirma el personal.
+ */
+async function charge(
+  tableId: number, tipPercent: unknown, selection: unknown, method: "codi" | "efectivo", several: boolean, phone?: string,
+) {
   checkQuantity(tipPercent, 0, 100);
+  if (phone !== undefined && !/^[0-9]{10}$/.test(phone)) throw new PosError(422, "El celular debe tener 10 dígitos");
   const order = await openOrder(tableId);
-  const { baseCents } = quote(order, selection);
+  const { baseCents } = quote(order, selection, several);
   checkCharge(baseCents);
   const tipCents = tip(baseCents, tipPercent);
-  const qr = await createQr({
-    amountCents: baseCents + tipCents,
-    concept: `${order.table} cuenta ${order.id}`,
-    numRef: order.id,
-    seconds: QR_SECONDS,
-  }).catch((error) => {
+  const codi = { amountCents: baseCents + tipCents, concept: `${order.table} cuenta ${order.id}`, numRef: order.id, seconds: QR_SECONDS };
+  const sent = method === "efectivo" ? null : await (
+    phone
+      ? sendPush({ ...codi, phone }).then((pn) => ({ id: pn.transactionId, qrString: null }))
+      : createQr(codi)
+  ).catch((error) => {
     console.error(error);
-    const reason = error instanceof NoConnection ? "No hay internet para generar el QR" : "No se pudo generar el QR";
+    const what = phone ? "mandar el cobro al celular" : "generar el QR";
+    // El motivo ayuda al personal a corregirlo; no trae la llave.
+    const reason = error instanceof NoConnection ? `No hay internet para ${what}` : `No se pudo ${what} (${error.message})`;
     throw new PosError(502, `${reason}. Puedes pagar en efectivo`);
   });
   return transaction(async () => {
     // La cuenta pudo cambiar mientras pey creaba el QR.
-    const now = quote(await openOrder(tableId), selection);
+    const now = quote(await openOrder(tableId), selection, several);
     if (now.baseCents !== baseCents) throw new PosError(409, "La cuenta cambió, intenta de nuevo");
     await insertPayment(order.id, now.lines, {
-      method: "codi", status: "pending", baseCents, tipCents, discountCents: now.discountCents, codiId: qr.id, qrString: qr.qrString,
+      method, status: "pending", baseCents, tipCents, discountCents: now.discountCents,
+      codiId: sent?.id ?? null, qrString: sent?.qrString ?? null, phone: phone?.slice(-4),
     });
     return getOrder(order.id);
   });
 }
 
+/** Genera el QR de toda la cuenta o, con `selection`, el de un comensal. */
+export const createPayment = (tableId: number, tipPercent: unknown, selection?: unknown) =>
+  charge(tableId, tipPercent, selection, "codi", false);
+
 /** Deja la cuenta esperando a que el personal reciba el efectivo. Con `selection`, la de un comensal. */
-export async function requestCash(tableId: number, tipPercent: unknown, selection?: unknown) {
-  checkQuantity(tipPercent, 0, 100);
+export const requestCash = (tableId: number, tipPercent: unknown, selection?: unknown) =>
+  charge(tableId, tipPercent, selection, "efectivo", false);
+
+/** El personal cobra a un comensal desde el panel; puede haber varios cobros a la vez. Con `phone`, CoDi llega a su celular. */
+export async function chargeShare(
+  orderId: number, tipPercent: unknown, selection: unknown, method: "codi" | "efectivo", phone?: string,
+) {
+  const { tableId, paidAt } = await getOrder(orderId);
+  if (paidAt) throw new PosError(409, "La cuenta ya se cerró");
+  if (!Array.isArray(selection) || !selection.length) throw new PosError(422, "Elige los platillos de este comensal");
+  return charge(tableId, tipPercent, selection, method, true, phone);
+}
+
+async function chargeOf(paymentId: number) {
+  const payment = await get<{ orderId: number }>('SELECT order_id AS "orderId" FROM payments WHERE id = $1', paymentId);
+  if (!payment) throw new PosError(404, "Ese cobro no existe");
+  // Por si lo acaban de pagar con el QR.
+  await syncPayments(payment.orderId, 0);
+  return payment.orderId;
+}
+
+/** Quien no puede pagar con el QR le da el efectivo al personal: el QR se cancela y su parte queda pagada. */
+export async function payShareInCash(paymentId: number) {
+  const orderId = await chargeOf(paymentId);
   return transaction(async () => {
-    const order = await openOrder(tableId);
-    const { lines, baseCents, discountCents } = quote(order, selection);
-    checkCharge(baseCents);
-    await insertPayment(order.id, lines, {
-      method: "efectivo", status: "pending", baseCents, tipCents: tip(baseCents, tipPercent), discountCents,
-      codiId: null, qrString: null,
-    });
-    return getOrder(order.id);
+    const { changes } = await run(
+      "UPDATE payments SET status = 'void' WHERE id = $1 AND status = 'pending' AND method = 'codi'",
+      paymentId,
+    );
+    if (!changes) throw new PosError(409, "Ese QR ya se pagó o se canceló");
+    const { rows } = await run<{ id: number }>(
+      `INSERT INTO payments (order_id, method, status, base_cents, tip_cents, discount_cents, created_at)
+       SELECT order_id, 'efectivo', 'paid', base_cents, tip_cents, discount_cents, $2 FROM payments WHERE id = $1
+       RETURNING id`,
+      paymentId,
+      Date.now(),
+    );
+    await run(
+      "INSERT INTO payment_items (payment_id, item_id, quantity) SELECT $2, item_id, quantity FROM payment_items WHERE payment_id = $1",
+      paymentId,
+      rows[0].id,
+    );
+    await closeIfPaid(orderId);
+    return getOrder(orderId);
   });
+}
+
+/** Cancela un solo cobro en curso, salvo que ya se haya pagado. */
+export async function cancelShare(paymentId: number) {
+  const orderId = await chargeOf(paymentId);
+  const { changes } = await run("UPDATE payments SET status = 'void' WHERE id = $1 AND status = 'pending'", paymentId);
+  if (!changes) throw new PosError(409, "Ese cobro ya se pagó o se canceló");
+  await closeIfPaid(orderId);
+  return getOrder(orderId);
 }
 
 /** El personal ya recibió el efectivo. */
@@ -928,8 +1013,8 @@ let offlineUntil = 0;
 export async function syncPayments(orderId: number | null = null, everyMs = CHECK_EVERY_MS) {
   const now = Date.now();
   if (everyMs && now < offlineUntil) return;
-  const due = await all<{ id: number; orderId: number; codiId: string; amountCents: number; expiresAt: number }>(
-    `SELECT id, order_id AS "orderId", codi_id AS "codiId", base_cents + tip_cents AS "amountCents", expires_at AS "expiresAt"
+  const due = await all<{ id: number; orderId: number; codiId: string; amountCents: number; expiresAt: number; phone: string | null }>(
+    `SELECT id, order_id AS "orderId", codi_id AS "codiId", base_cents + tip_cents AS "amountCents", expires_at AS "expiresAt", phone
      FROM payments
      WHERE method = 'codi' AND checked_at <= $1 AND ($2::integer IS NULL OR order_id = $2)
        AND (status = 'pending' OR (status = 'void' AND checked_at < expires_at + ${GRACE_MS}))`,
@@ -940,7 +1025,8 @@ export async function syncPayments(orderId: number | null = null, everyMs = CHEC
     const check = async () => {
       let cents: number;
       try {
-        cents = await paidCents(p.codiId);
+        // Un cobro al celular se paga completo o no se paga.
+        cents = p.phone ? ((await pushPaid(p.codiId)) ? p.amountCents : 0) : await paidCents(p.codiId);
       } catch (error) {
         console.error(error);
         if (error instanceof NoConnection) offlineUntil = Date.now() + OFFLINE_RETRY_MS;

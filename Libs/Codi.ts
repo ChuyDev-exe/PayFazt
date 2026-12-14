@@ -4,11 +4,13 @@
 export class NoConnection extends Error {}
 
 async function pey<T>(path: string, body?: object): Promise<T> {
-  if (!process.env.PEY_API_KEY) throw new Error("Falta PEY_API_KEY en .env.local");
+  // Un espacio o salto de línea pegado con la llave hace que fetch falle como si no hubiera internet.
+  const key = process.env.PEY_API_KEY?.trim();
+  if (!key) throw new Error("falta PEY_API_KEY en el servidor");
   const res = await fetch((process.env.PEY_API_URL ?? "https://api.pey.mx") + path, {
     method: body ? "POST" : "GET",
     headers: {
-      Authorization: `Bearer ${process.env.PEY_API_KEY}`,
+      Authorization: `Bearer ${key}`,
       "Content-Type": "application/json",
     },
     body: body && JSON.stringify(body),
@@ -17,7 +19,14 @@ async function pey<T>(path: string, body?: object): Promise<T> {
   }).catch((cause) => {
     throw new NoConnection("No hay conexión con pey", { cause });
   });
-  if (!res.ok) throw new Error(`pey respondió ${res.status}: ${await res.text()}`);
+  if (!res.ok) {
+    const text = await res.text();
+    let detail = text.slice(0, 120);
+    try {
+      detail = JSON.parse(text).error?.message ?? detail;
+    } catch {}
+    throw new Error(`pey respondió ${res.status}: ${detail}`);
+  }
   return res.json();
 }
 
@@ -29,6 +38,23 @@ export function createQr(qr: { amountCents: number; concept: string; numRef: num
     expiration: qr.seconds,
     numRef: String(qr.numRef % 10_000_000),
   });
+}
+
+/** Manda el cobro de CoDi a la app del banco del celular; no hay QR que escanear. */
+export function sendPush(p: { amountCents: number; phone: string; concept: string; numRef: number; seconds: number }) {
+  return pey<{ transactionId: string; codiId: string }>("/codi/pn", {
+    amount: p.amountCents / 100,
+    phoneNumber: p.phone,
+    concept: p.concept.slice(0, 40),
+    expiration: p.seconds,
+    numRef: String(p.numRef % 10_000_000),
+  });
+}
+
+/** Si ya se pagó un cobro mandado al celular. */
+export async function pushPaid(transactionId: string) {
+  const { status } = await pey<{ status: string }>(`/transaction/${encodeURIComponent(transactionId)}`);
+  return status === "PAID";
 }
 
 /** Centavos pagados hasta ahora con un QR. */

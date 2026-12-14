@@ -1,6 +1,24 @@
 import { IconCheck } from "@/app/icons";
 import { money } from "@/Libs/Money";
 import { extrasCents, type Item, type Order, type tables } from "@/Libs/Pos";
+import { qrRows } from "@/Libs/Qr";
+
+/** QR de CoDi en cuadros exactos, para que se pueda escanear desde la pantalla. */
+export function Qr({ text, label, size = "w-40" }: { text: string; label: string; size?: string }) {
+  const rows = qrRows(text);
+  const path = rows.flatMap((row, y) => [...row].map((cell, x) => (cell === "1" ? `M${x} ${y}h1v1h-1z` : ""))).join("");
+  return (
+    <svg
+      role="img"
+      aria-label={label}
+      viewBox={`0 0 ${rows.length} ${rows.length}`}
+      shapeRendering="crispEdges"
+      className={`mx-auto ${size} rounded-lg bg-white`}
+    >
+      <path d={path} />
+    </svg>
+  );
+}
 
 export function DeviceStatus({ table }: { table: Awaited<ReturnType<typeof tables>>[number] }) {
   if (table.connected) return <span className="font-medium text-emerald-700">Conectado</span>;

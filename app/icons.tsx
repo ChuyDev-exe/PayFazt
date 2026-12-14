@@ -204,6 +204,13 @@ export const IconQr = (p: IconProps) => (
   </Svg>
 );
 
+export const IconPhone = (p: IconProps) => (
+  <Svg {...p}>
+    <rect x="6" y="2" width="12" height="20" rx="2" />
+    <path d="M11 18h2" />
+  </Svg>
+);
+
 export const IconPrint = (p: IconProps) => (
   <Svg {...p}>
     <path d="M6 9V2h12v7" />

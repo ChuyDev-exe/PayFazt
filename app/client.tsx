@@ -3,6 +3,7 @@
 import Image from "next/image";
 import { useRouter } from "next/navigation";
 import {
+  startTransition,
   useActionState,
   useEffect,
   useRef,
@@ -28,6 +29,7 @@ export function ActionForm({
   children,
   success,
   silent = false,
+  keepValues = false,
 }: {
   action: (state: State, form: FormData) => Promise<State>;
   confirm?: string;
@@ -37,6 +39,8 @@ export function ActionForm({
   success?: string;
   /** No muestra la notificación de éxito (para cambios muy seguidos). */
   silent?: boolean;
+  /** Si falla, no borra lo que se escribió. Para limpiarlo al terminar bien, cambia su `key`. */
+  keepValues?: boolean;
 }) {
   const [state, formAction, pending] = useActionState(action, {});
   const formRef = useRef<HTMLFormElement>(null);
@@ -78,6 +82,12 @@ export function ActionForm({
           }
           confirmed.current = false;
           submitted.current = true;
+          // Con `action` React vacía el formulario aunque haya error; así no.
+          if (keepValues) {
+            event.preventDefault();
+            const data = new FormData(event.currentTarget, (event.nativeEvent as SubmitEvent).submitter);
+            startTransition(() => formAction(data));
+          }
         }}
       >
         <fieldset disabled={pending} className="contents">
