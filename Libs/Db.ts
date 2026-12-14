@@ -150,7 +150,10 @@ async function connect(url: string): Promise<Database> {
       close: () => db.close(),
     };
   }
-  const sql = postgres(url, {
+  // La integración de Supabase en Vercel agrega parámetros (supa=...) que Postgres no reconoce.
+  const address = new URL(url);
+  for (const key of [...address.searchParams.keys()]) if (key !== "sslmode") address.searchParams.delete(key);
+  const sql = postgres(address.href, {
     // El pooler de Supabase (puerto 6543) no admite consultas preparadas.
     prepare: false,
     fetch_types: false,
@@ -169,8 +172,10 @@ async function connect(url: string): Promise<Database> {
 }
 
 async function open() {
-  if (!process.env.DATABASE_URL) throw new Error("Falta DATABASE_URL en .env.local");
-  const db = await connect(process.env.DATABASE_URL);
+  // POSTGRES_URL la crea sola la integración de Supabase en Vercel.
+  const url = process.env.DATABASE_URL || process.env.POSTGRES_URL;
+  if (!url) throw new Error("Falta DATABASE_URL en .env.local");
+  const db = await connect(url);
   // Varias sentencias juntas corren en una sola transacción: si dos servidores arrancan a la vez, uno espera al otro.
   await db.exec(`SELECT pg_advisory_xact_lock(1);${SCHEMA}`);
   return db;

@@ -106,7 +106,7 @@ Los datos se guardan en Postgres (Supabase). Las tablas se crean solas la primer
    node --env-file=.env.local scripts/copiar-a-supabase.mjs pos.db
    ```
    Copia menú, fotos, mesas, plano, cuentas e información del restaurante. Solo funciona con una base vacía.
-3. **Vercel:** importa el repositorio y agrega `ADMIN_PASSWORD`, `PEY_API_KEY` y `DATABASE_URL` en **Settings → Environment Variables**. Despliega.
+3. **Vercel:** importa el repositorio y agrega `ADMIN_PASSWORD` y `PEY_API_KEY` en **Settings → Environment Variables**. Si creaste Supabase desde Vercel (**Storage → Supabase**, conectado al proyecto), la base ya viene en `POSTGRES_URL` y no necesitas `DATABASE_URL`. Si no, agrega `DATABASE_URL`. Despliega.
 4. **ESP32:** cambia la URL del servidor a la de Vercel, con `https` (ver `docs/prompt-esp32.md`).
 
 Ten en cuenta:
@@ -121,7 +121,7 @@ Ten en cuenta:
 | --- | :---: | --- |
 | `ADMIN_PASSWORD` | Sí | Contraseña del panel. También firma la sesión. |
 | `PEY_API_KEY` | Sí para CoDi | Llave de pey con CoDi activo. Sin ella no se generan QR. |
-| `DATABASE_URL` | Sí | Postgres. En Supabase, el *Transaction pooler* (puerto `6543`). `pglite:carpeta` usa Postgres dentro de Node, para trabajar sin Supabase. |
+| `DATABASE_URL` | Sí, salvo que exista `POSTGRES_URL` | Postgres. En Supabase, el *Transaction pooler* (puerto `6543`). `pglite:carpeta` usa Postgres dentro de Node, para trabajar sin Supabase. |
 | `PEY_API_URL` | No | URL de pey. Por defecto `https://api.pey.mx`; la demo usa el simulador local. |
 
 > `.env.local` no se sube al repositorio. Usa `.env.example` como plantilla.
