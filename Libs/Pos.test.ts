@@ -231,20 +231,35 @@ test("foto del platillo desde un link", async () => {
 
 test("importar menú agrega fotos externas y es atómico", async () => {
   const before = (await pos.products()).length;
+  // Una fila mala cancela todo, aunque las demás estén bien.
   await assert.rejects(pos.importProducts([
-    { name: "Importado temporal", description: "", priceCents: 1000, photoUrl: null },
-    { name: "Agua", description: "", priceCents: 3000, photoUrl: null },
-  ]), status(409));
+    { name: "Importado temporal", description: "", priceCents: 1000, photoUrl: null, options: [] },
+    { name: "Agua", description: "", priceCents: 0, photoUrl: null, options: [] },
+  ]), status(422));
   assert.equal((await pos.products()).length, before);
   assert.equal((await pos.products()).some((p) => p.name === "Importado temporal"), false);
 
-  assert.equal(await pos.importProducts([
-    { name: "Importado uno", description: "Primero", priceCents: 1250, photoUrl: "https://example.com/uno.webp" },
-    { name: "Importado dos", description: "", priceCents: 2500, photoUrl: null },
-  ]), 2);
+  assert.deepEqual(await pos.importProducts([
+    { name: "Importado uno", description: "Primero", priceCents: 1250, photoUrl: "https://example.com/uno.webp",
+      options: [{ name: "cebolla", priceCents: 0, included: true }, { name: "Queso", priceCents: 1500, included: false }] },
+    { name: "Importado dos", description: "", priceCents: 2500, photoUrl: null, options: [] },
+  ]), { added: 2, updated: 0 });
   const menu = await pos.products();
   assert.equal(menu.length, before + 2);
   assert.equal(menu.find((p) => p.name === "Importado uno")!.photo, "https://example.com/uno.webp");
+  assert.deepEqual(menu.find((p) => p.name === "Importado uno")!.options, ["Sin cebolla", "Queso"]);
+  // Subir el archivo otra vez actualiza; sin imagen conserva la que tenía.
+  assert.deepEqual(await pos.importProducts([
+    { name: "importado uno", description: "Nuevo", priceCents: 999, photoUrl: null, options: [] },
+    { name: "Importado cuatro", description: "", priceCents: 100, photoUrl: null, options: [] },
+  ]), { added: 1, updated: 1 });
+  const uno = (await pos.products()).find((p) => p.name === "Importado uno")!;
+  assert.deepEqual([uno.description, uno.priceCents, uno.options, uno.photo], ["Nuevo", 999, [], "https://example.com/uno.webp"]);
+  // Opciones repetidas: no se importa nada.
+  await assert.rejects(pos.importProducts([
+    { name: "Importado tres", description: "", priceCents: 100, photoUrl: null,
+      options: [{ name: "Queso", priceCents: 0, included: false }, { name: "Queso", priceCents: 500, included: false }] },
+  ]), status(422));
 });
 
 test("vincular un ESP32 con el código de su pantalla", async (t) => {

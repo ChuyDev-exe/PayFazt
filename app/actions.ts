@@ -59,7 +59,7 @@ export async function saveProduct(_: State, form: FormData) {
 }
 
 export async function importMenu(_: State, form: FormData) {
-  let count = 0;
+  let count = { added: 0, updated: 0 };
   const state = await staff(async () => {
     const file = form.get("menuFile");
     if (!(file instanceof File) || !file.size) throw new pos.PosError(422, "Elige un archivo CSV");
@@ -69,7 +69,11 @@ export async function importMenu(_: State, form: FormData) {
     count = await pos.importProducts(entries);
   });
   if (state.error) return state;
-  return { ...state, message: `${count} ${count === 1 ? "platillo importado" : "platillos importados"}` };
+  const parts = [
+    count.added && `${count.added} ${count.added === 1 ? "platillo nuevo" : "platillos nuevos"}`,
+    count.updated && `${count.updated} ${count.updated === 1 ? "actualizado" : "actualizados"}`,
+  ].filter(Boolean);
+  return { ...state, message: `Menú importado: ${parts.join(" y ")}` };
 }
 
 export async function setStock(_: State, form: FormData) {

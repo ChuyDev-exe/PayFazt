@@ -200,30 +200,51 @@ export async function saveProduct(
   });
 }
 
-/** Agrega un menú completo o ninguno; nunca mezcla nombres que ya están activos. */
+/**
+ * Importa un menú completo o nada. Un platillo que ya está en el menú (mismo nombre) se actualiza:
+ * así, subir el mismo archivo otra vez sirve para cambiar precios. Sin imagen en el archivo, conserva la suya.
+ */
 export async function importProducts(entries: ImportedProduct[]) {
   if (!entries.length) throw new PosError(422, "El archivo no tiene platillos");
   if (entries.length > MENU_IMPORT_MAX_ROWS)
     throw new PosError(422, `No se pueden importar más de ${MENU_IMPORT_MAX_ROWS} platillos a la vez`);
   return transaction(async () => {
-    const existing = new Set((await all<{ name: string }>("SELECT name FROM products WHERE active = 1")).map((p) => p.name.toLocaleLowerCase("es")));
+    const existing = new Map(
+      (await all<{ id: number; name: string }>("SELECT id, name FROM products WHERE active = 1")).map((p) => [
+        p.name.toLocaleLowerCase("es"),
+        p.id,
+      ]),
+    );
     const imported = new Set<string>();
+    let updated = 0;
     const values: unknown[] = [];
-    const rows = entries.map((entry) => {
+    const rows: string[] = [];
+    for (const entry of entries) {
       const key = entry.name.toLocaleLowerCase("es");
-      if (existing.has(key)) throw new PosError(409, `${entry.name} ya existe en el menú`);
       if (imported.has(key)) throw new PosError(409, `${entry.name} está repetido en el archivo`);
       imported.add(key);
-      checkProduct({ ...entry, options: [] });
+      checkProduct(entry);
+      const photoUrl = checkPhotoUrl(entry.photoUrl);
+      const id = existing.get(key);
+      if (id !== undefined) {
+        await run(
+          "UPDATE products SET description = $1, price_cents = $2, options = $3 WHERE id = $4",
+          entry.description, entry.priceCents, JSON.stringify(entry.options), id,
+        );
+        if (photoUrl) await run("UPDATE products SET photo_url = $1, photo = NULL, photo_at = NULL WHERE id = $2", photoUrl, id);
+        updated++;
+        continue;
+      }
       const first = values.length;
-      values.push(entry.name, entry.description, entry.priceCents, "[]", checkPhotoUrl(entry.photoUrl));
-      return `(${Array.from({ length: 5 }, (_, i) => `$${first + i + 1}`).join(", ")})`;
-    });
-    await run(
-      `INSERT INTO products (name, description, price_cents, options, photo_url) VALUES ${rows.join(", ")}`,
-      ...values,
-    );
-    return entries.length;
+      values.push(entry.name, entry.description, entry.priceCents, JSON.stringify(entry.options), photoUrl);
+      rows.push(`(${Array.from({ length: 5 }, (_, i) => `$${first + i + 1}`).join(", ")})`);
+    }
+    if (rows.length)
+      await run(
+        `INSERT INTO products (name, description, price_cents, options, photo_url) VALUES ${rows.join(", ")}`,
+        ...values,
+      );
+    return { added: rows.length, updated };
   });
 }
 

@@ -1,21 +1,21 @@
-nombre,precio,descripcion,imagen
-Tacos al pastor,0.01,"Tortilla de maíz, carne al pastor, piña y cilantro",https://thumb.wikimedia.org/wikipedia/commons/thumb/d/d1/%28El_Flaco%29_Al_Pastor_Tacos.jpg/330px-%28El_Flaco%29_Al_Pastor_Tacos.jpg
-Quesadilla,0.10,Tortilla de maíz con queso Oaxaca y flor de calabaza,https://thumb.wikimedia.org/wikipedia/commons/thumb/0/01/Empanada_flor_de_Calabaza.jpg/330px-Empanada_flor_de_Calabaza.jpg
-Enchiladas,0.20,"Bañadas en salsa, con queso fresco, crema y cebolla",https://thumb.wikimedia.org/wikipedia/commons/thumb/6/6f/Enchiladas.jpg/330px-Enchiladas.jpg
-Chilaquiles,0.50,"Totopos en salsa verde con crema, queso y frijoles",https://thumb.wikimedia.org/wikipedia/commons/thumb/9/92/01_Chilaquiles_verdes_con_frijoles_chinos.jpg/330px-01_Chilaquiles_verdes_con_frijoles_chinos.jpg
-Pozole rojo,0.01,"Maíz cacahuazintle y cerdo, con lechuga, rábano y limón",https://thumb.wikimedia.org/wikipedia/commons/thumb/d/d4/Pozole_rojo_%282017%29.jpg/330px-Pozole_rojo_%282017%29.jpg
-Tamales,0.10,Masa de maíz con relleno de pollo en salsa verde,https://thumb.wikimedia.org/wikipedia/commons/thumb/6/6b/Tamales_mexicanos.jpg/330px-Tamales_mexicanos.jpg
-Guacamole,0.20,"Aguacate, jitomate, cebolla, chile y totopos",https://thumb.wikimedia.org/wikipedia/commons/thumb/7/7a/Lindo_Mexico_II_-_November_3_2023_-_Sarah_Stierch_02.jpg/330px-Lindo_Mexico_II_-_November_3_2023_-_Sarah_Stierch_02.jpg
-Elote,0.50,"Con mayonesa, queso, chile en polvo y limón",https://thumb.wikimedia.org/wikipedia/commons/thumb/7/79/VegCorn.jpg/330px-VegCorn.jpg
-Esquites,0.01,"Granos de elote con epazote, mayonesa y chile",https://thumb.wikimedia.org/wikipedia/commons/thumb/9/93/Esquites.jpg/330px-Esquites.jpg
-Mole poblano,0.10,Pollo en mole con ajonjolí y arroz,https://thumb.wikimedia.org/wikipedia/commons/thumb/e/e7/Mole_in_Puebla.JPG/330px-Mole_in_Puebla.JPG
-Torta ahogada,0.20,Birote con carnitas bañado en salsa de jitomate,https://thumb.wikimedia.org/wikipedia/commons/thumb/4/49/Pialadero_torta_ahogada.jpg/330px-Pialadero_torta_ahogada.jpg
-Tlayuda,0.50,"Tortilla grande con frijoles, quesillo y tasajo",https://thumb.wikimedia.org/wikipedia/commons/thumb/8/82/TLAYUDA.jpg/330px-TLAYUDA.jpg
-Gordita,0.01,Masa de maíz rellena de chicharrón prensado,https://thumb.wikimedia.org/wikipedia/commons/thumb/1/15/GORDITA.jpg/330px-GORDITA.jpg
-Chiles en nogada,0.10,Chile poblano relleno con nogada y granada,https://thumb.wikimedia.org/wikipedia/commons/thumb/d/d6/Chile_relleno_en_nogada_con_granada.jpg/330px-Chile_relleno_en_nogada_con_granada.jpg
-Huevos rancheros,0.20,Huevos estrellados sobre tortilla con salsa,https://thumb.wikimedia.org/wikipedia/commons/thumb/5/57/Mmm...huevos_rancheros.jpg/330px-Mmm...huevos_rancheros.jpg
-Churros,0.50,Con azúcar y canela,https://thumb.wikimedia.org/wikipedia/commons/thumb/b/b4/Bandeja_de_churros.jpg/330px-Bandeja_de_churros.jpg
-Flan napolitano,0.01,Con caramelo,https://thumb.wikimedia.org/wikipedia/commons/thumb/6/64/Cr%C3%A8me_caramel_2.jpg/330px-Cr%C3%A8me_caramel_2.jpg
-Agua de jamaica,0.10,Agua fresca preparada en casa,https://thumb.wikimedia.org/wikipedia/commons/thumb/5/55/A_glass_of_hibiscus_tea_01.jpg/330px-A_glass_of_hibiscus_tea_01.jpg
-Agua de horchata,0.20,"Arroz, canela y vainilla",https://thumb.wikimedia.org/wikipedia/commons/thumb/d/de/Horchata_de_chufa_2.jpg/330px-Horchata_de_chufa_2.jpg
-Café de olla,0.50,Con canela y piloncillo,https://thumb.wikimedia.org/wikipedia/commons/thumb/b/b7/Caf%C3%A9_de_olla_.jpg/330px-Caf%C3%A9_de_olla_.jpg
+nombre,precio,descripcion,imagen,opciones
+Tacos al pastor,0.01,"Tortilla de maíz, carne al pastor, piña y cilantro",https://thumb.wikimedia.org/wikipedia/commons/thumb/d/d1/%28El_Flaco%29_Al_Pastor_Tacos.jpg/330px-%28El_Flaco%29_Al_Pastor_Tacos.jpg,Sin cebolla | Sin cilantro | Sin piña | Queso +0.10 | Doble carne +0.20
+Quesadilla,0.10,Tortilla de maíz con queso Oaxaca y flor de calabaza,https://thumb.wikimedia.org/wikipedia/commons/thumb/0/01/Empanada_flor_de_Calabaza.jpg/330px-Empanada_flor_de_Calabaza.jpg,Sin flor de calabaza | Champiñones +0.10 | Chicharrón +0.20 | Salsa verde
+Enchiladas,0.20,"Bañadas en salsa, con queso fresco, crema y cebolla",https://thumb.wikimedia.org/wikipedia/commons/thumb/6/6f/Enchiladas.jpg/330px-Enchiladas.jpg,Sin crema | Sin cebolla | Pollo +0.10 | Huevo estrellado +0.20
+Chilaquiles,0.50,"Totopos en salsa verde con crema, queso y frijoles",https://thumb.wikimedia.org/wikipedia/commons/thumb/9/92/01_Chilaquiles_verdes_con_frijoles_chinos.jpg/330px-01_Chilaquiles_verdes_con_frijoles_chinos.jpg,Sin crema | Sin frijoles | Pollo +0.10 | Huevo estrellado +0.10 | Cecina +0.50
+Pozole rojo,0.01,"Maíz cacahuazintle y cerdo, con lechuga, rábano y limón",https://thumb.wikimedia.org/wikipedia/commons/thumb/d/d4/Pozole_rojo_%282017%29.jpg/330px-Pozole_rojo_%282017%29.jpg,Sin rábano | Sin lechuga | Tostadas +0.10 | Aguacate +0.20
+Tamales,0.10,Masa de maíz con relleno de pollo en salsa verde,https://thumb.wikimedia.org/wikipedia/commons/thumb/6/6b/Tamales_mexicanos.jpg/330px-Tamales_mexicanos.jpg,Champurrado +0.20 | Salsa verde
+Guacamole,0.20,"Aguacate, jitomate, cebolla, chile y totopos",https://thumb.wikimedia.org/wikipedia/commons/thumb/7/7a/Lindo_Mexico_II_-_November_3_2023_-_Sarah_Stierch_02.jpg/330px-Lindo_Mexico_II_-_November_3_2023_-_Sarah_Stierch_02.jpg,Sin cebolla | Sin chile | Chicharrón +0.10 | Totopos extra +0.10
+Elote,0.50,"Con mayonesa, queso, chile en polvo y limón",https://thumb.wikimedia.org/wikipedia/commons/thumb/7/79/VegCorn.jpg/330px-VegCorn.jpg,Sin mayonesa | Sin chile | Queso extra +0.10
+Esquites,0.01,"Granos de elote con epazote, mayonesa y chile",https://thumb.wikimedia.org/wikipedia/commons/thumb/9/93/Esquites.jpg/330px-Esquites.jpg,Sin mayonesa | Sin chile | Tuétano +0.50 | Queso extra +0.10
+Mole poblano,0.10,Pollo en mole con ajonjolí y arroz,https://thumb.wikimedia.org/wikipedia/commons/thumb/e/e7/Mole_in_Puebla.JPG/330px-Mole_in_Puebla.JPG,Sin ajonjolí | Sin arroz | Tortillas extra +0.10
+Torta ahogada,0.20,Birote con carnitas bañado en salsa de jitomate,https://thumb.wikimedia.org/wikipedia/commons/thumb/4/49/Pialadero_torta_ahogada.jpg/330px-Pialadero_torta_ahogada.jpg,Sin cebolla | Bien ahogada | Carne extra +0.20
+Tlayuda,0.50,"Tortilla grande con frijoles, quesillo y tasajo",https://thumb.wikimedia.org/wikipedia/commons/thumb/8/82/TLAYUDA.jpg/330px-TLAYUDA.jpg,Sin tasajo | Chorizo +0.20 | Aguacate +0.20
+Gordita,0.01,Masa de maíz rellena de chicharrón prensado,https://thumb.wikimedia.org/wikipedia/commons/thumb/1/15/GORDITA.jpg/330px-GORDITA.jpg,Sin queso | Salsa roja | Nopales +0.10
+Chiles en nogada,0.10,Chile poblano relleno con nogada y granada,https://thumb.wikimedia.org/wikipedia/commons/thumb/d/d6/Chile_relleno_en_nogada_con_granada.jpg/330px-Chile_relleno_en_nogada_con_granada.jpg,Sin granada | Arroz +0.10
+Huevos rancheros,0.20,Huevos estrellados sobre tortilla con salsa,https://thumb.wikimedia.org/wikipedia/commons/thumb/5/57/Mmm...huevos_rancheros.jpg/330px-Mmm...huevos_rancheros.jpg,Sin frijoles | Salsa verde | Chorizo +0.20 | Aguacate +0.10
+Churros,0.50,Con azúcar y canela,https://thumb.wikimedia.org/wikipedia/commons/thumb/b/b4/Bandeja_de_churros.jpg/330px-Bandeja_de_churros.jpg,Sin azúcar | Cajeta +0.10 | Chocolate caliente +0.20
+Flan napolitano,0.01,Con caramelo,https://thumb.wikimedia.org/wikipedia/commons/thumb/6/64/Cr%C3%A8me_caramel_2.jpg/330px-Cr%C3%A8me_caramel_2.jpg,Sin caramelo | Rompope +0.10
+Agua de jamaica,0.10,Agua fresca preparada en casa,https://thumb.wikimedia.org/wikipedia/commons/thumb/5/55/A_glass_of_hibiscus_tea_01.jpg/330px-A_glass_of_hibiscus_tea_01.jpg,Sin azúcar | Tamaño grande +0.10
+Agua de horchata,0.20,"Arroz, canela y vainilla",https://thumb.wikimedia.org/wikipedia/commons/thumb/d/de/Horchata_de_chufa_2.jpg/330px-Horchata_de_chufa_2.jpg,Sin hielo | Tamaño grande +0.10
+Café de olla,0.50,Con canela y piloncillo,https://thumb.wikimedia.org/wikipedia/commons/thumb/b/b7/Caf%C3%A9_de_olla_.jpg/330px-Caf%C3%A9_de_olla_.jpg,Sin piloncillo | Leche +0.10 | Pan dulce +0.20

@@ -8,6 +8,8 @@ export type ImportedProduct = {
   description: string;
   priceCents: number;
   photoUrl: string | null;
+  /** Igual que las opciones de un platillo: lo que se puede quitar o agregar. */
+  options: { name: string; priceCents: number; included: boolean }[];
 };
 
 export class MenuImportError extends Error {}
@@ -68,6 +70,24 @@ function price(value: string, line: number, decimalComma: boolean) {
   return cents;
 }
 
+/**
+ * Opciones separadas por |: "Sin cebolla" se puede quitar, "Queso +15.00" es un extra con costo
+ * y "Salsa verde" un extra gratis. La coma y el punto y coma ya separan columnas.
+ */
+function options(value: string, line: number, decimalComma: boolean) {
+  return value
+    .split("|")
+    .map((part) => part.trim())
+    .filter(Boolean)
+    .map((part) => {
+      const removable = /^sin\s+(.+)$/i.exec(part);
+      if (removable) return { name: removable[1].trim(), priceCents: 0, included: true };
+      const extra = /^(.+?)\s*\+\s*(\S+)$/.exec(part);
+      if (!extra) return { name: part, priceCents: 0, included: false };
+      return { name: extra[1].trim(), priceCents: price(extra[2], line, decimalComma), included: false };
+    });
+}
+
 /** Convierte el archivo en platillos validados y conserva el número de fila para los errores. */
 export function parseMenuCsv(input: string): ImportedProduct[] {
   const source = input.replace(/^\uFEFF/, "");
@@ -84,6 +104,7 @@ export function parseMenuCsv(input: string): ImportedProduct[] {
   const priceColumn = column("precio", "price");
   const descriptionColumn = column("descripcion", "description", "descripción");
   const photoColumn = column("imagen", "image", "image_url", "foto", "photo", "url_imagen", "link_imagen");
+  const optionsColumn = column("opciones", "options", "ingredientes", "extras");
   if (nameColumn < 0 || priceColumn < 0)
     fail(null, "La primera fila debe incluir las columnas nombre y precio");
   if (new Set(headings).size !== headings.length) fail(null, "El encabezado tiene columnas repetidas");
@@ -115,6 +136,7 @@ export function parseMenuCsv(input: string): ImportedProduct[] {
       description,
       priceCents: price(cells[priceColumn] ?? "", line, delimiter === ";"),
       photoUrl,
+      options: optionsColumn < 0 ? [] : options(cells[optionsColumn] ?? "", line, delimiter === ";"),
     };
   });
 }

@@ -98,8 +98,13 @@ function ImportMenuForm() {
         <p>
           El archivo debe tener las columnas <code className="font-semibold text-stone-800">nombre</code> y{" "}
           <code className="font-semibold text-stone-800">precio</code>. Las columnas{" "}
-          <code className="font-semibold text-stone-800">descripcion</code> e{" "}
-          <code className="font-semibold text-stone-800">imagen</code> son opcionales.
+          <code className="font-semibold text-stone-800">descripcion</code>,{" "}
+          <code className="font-semibold text-stone-800">imagen</code> y{" "}
+          <code className="font-semibold text-stone-800">opciones</code> son opcionales.
+        </p>
+        <p className="mt-2 text-xs text-stone-500">
+          En opciones sepáralas con <code>|</code>: <code>Sin cebolla</code> se puede quitar,{" "}
+          <code>Queso +15.00</code> es un extra con costo y <code>Salsa verde</code> un extra gratis.
         </p>
         <p className="mt-2 text-xs text-stone-500">
           En imagen pega un link http:// o https://. Se aceptan CSV con comas o punto y coma, hasta 500 platillos y 750 KB.
@@ -118,7 +123,7 @@ function ImportMenuForm() {
         />
       </Field>
       <p className="text-xs text-stone-500">
-        Los platillos se agregan al menú actual. Si un nombre ya existe o alguna fila tiene un error, no se importa ninguno.
+        Los platillos nuevos se agregan y los que ya existen (mismo nombre) se actualizan; sin imagen en el archivo, conservan la suya. Si alguna fila tiene un error, no se importa ninguno.
       </p>
       <button className={`${buttonPrimary} self-start`}>
         <IconUpload className="size-4" /> Importar platillos
