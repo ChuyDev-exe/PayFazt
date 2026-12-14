@@ -54,8 +54,8 @@ function Stat({
 
 async function Reports() {
   await requireStaff();
-  const report = salesReport();
-  const recent = closedOrders().filter((order) => order.status === "paid").slice(0, 8);
+  const [report, closed] = await Promise.all([salesReport(), closedOrders()]);
+  const recent = closed.filter((order) => order.status === "paid").slice(0, 8);
   const maxDay = Math.max(1, ...report.last7.map((day) => day.totalCents));
   const methodTotal = report.byMethod.codi + report.byMethod.caja + report.byMethod.efectivo;
   const methods = [

@@ -25,8 +25,8 @@ import { badge, button, buttonPrimary, buttonSuccess, card, eyebrow } from "./ui
 
 export const metadata = { title: "Salón" };
 
-type OpenOrder = ReturnType<typeof openOrders>[number];
-type DiningTable = ReturnType<typeof tables>[number];
+type OpenOrder = Awaited<ReturnType<typeof openOrders>>[number];
+type DiningTable = Awaited<ReturnType<typeof tables>>[number];
 
 const statusStyles = {
   assigned: { label: "Asignada", badge: "bg-amber-100 text-amber-800", dot: "bg-amber-500", floor: "open" as const },
@@ -240,19 +240,21 @@ function Legend() {
 async function Home() {
   await requireStaff();
   await syncPayments();
-  const occupiedOrders = openOrders();
+  const [occupiedOrders, closed, allTables, chairs, info, sales] = await Promise.all([
+    openOrders(),
+    closedOrders(),
+    tables(),
+    chairGroups(),
+    restaurant(),
+    salesReport(),
+  ]);
   const open = occupiedOrders.filter((order) => order.items.length);
-  const closed = closedOrders();
-  const allTables = tables();
-  const chairs = chairGroups();
-  const info = restaurant();
   const byTable = new Map(occupiedOrders.map((order) => [order.tableId, order]));
   const tableById = new Map(allTables.map((table) => [table.id, table]));
   const occupied = allTables.filter((table) => byTable.has(table.id));
   const connected = allTables.filter((table) => table.connected).length;
   const seats = allTables.reduce((sum, table) => sum + table.seats, 0) + chairs.reduce((sum, group) => sum + group.seats, 0);
   const pendingTotal = open.reduce((sum, order) => sum + (order.pending?.amountCents ?? 0), 0);
-  const sales = salesReport();
   const salesToday = sales.today.totalCents + sales.today.tipsCents;
 
   const floor: FloorTable[] = allTables.map((table) => {

@@ -12,11 +12,13 @@
   },
   "dependencies": {
     "next": "16.5.1",
+    "postgres": "^3.4.11",
     "qrcode-generator": "^2.0.4",
     "react": "19.3.1",
     "react-dom": "19.3.1"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "^0.3.16",
     "@tailwindcss/turbopack": "4.3.3",
     "@types/node": "^24.19.4",
     "@types/react": "^19",

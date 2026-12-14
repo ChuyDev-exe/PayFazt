@@ -1,7 +1,7 @@
 import { createHash, randomInt, randomUUID } from "node:crypto";
 import { setTimeout } from "node:timers/promises";
 import { createQr, NoConnection, paidCents } from "./Codi.ts";
-import { all, get, nextChange, run, runQuiet, transaction } from "./Db.ts";
+import { all, changeVersion, get, nextChange, run, runQuiet, transaction } from "./Db.ts";
 import { isDevicePhoto, PHOTO_MAX_BYTES, PHOTO_PX } from "./Photo.ts";
 
 const QR_SECONDS = 600;
@@ -122,11 +122,11 @@ function checkQuantity(quantity: unknown, min: number, max: number): asserts qua
 
 // --- Menú y mesas ---
 
-export function products(): Product[] {
-  return all<Omit<Product, "options" | "optionDetails" | "available" | "photo"> & { options: string; photoAt: number | null }>(
-    `SELECT id, name, description, price_cents AS priceCents, options, stock, photo_at AS photoAt
-     FROM products WHERE active ORDER BY name`,
-  ).map(({ photoAt, ...p }) => ({
+export async function products(): Promise<Product[]> {
+  return (await all<Omit<Product, "options" | "optionDetails" | "available" | "photo"> & { options: string; photoAt: number | null }>(
+    `SELECT id, name, description, price_cents AS "priceCents", options, stock, photo_at AS "photoAt"
+     FROM products WHERE active = 1 ORDER BY name`,
+  )).map(({ photoAt, ...p }) => ({
     ...p,
     ...readOptions(p.options),
     available: p.stock !== 0,
@@ -134,11 +134,11 @@ export function products(): Product[] {
   })) as Product[];
 }
 
-export const productPhoto = (id: number) =>
-  get<{ photo: Uint8Array<ArrayBuffer> | null }>("SELECT photo FROM products WHERE id = ?", id)?.photo;
+export const productPhoto = async (id: number) =>
+  (await get<{ photo: Uint8Array<ArrayBuffer> | null }>("SELECT photo FROM products WHERE id = $1", id))?.photo;
 
 /** Crea o edita un platillo. Sin `photo` conserva la que tenía. */
-export function saveProduct(
+export async function saveProduct(
   id: number | null,
   p: Pick<Product, "name" | "description" | "priceCents"> & { options: Option[] },
   photo?: Uint8Array,
@@ -155,26 +155,29 @@ export function saveProduct(
   if (photo && !isDevicePhoto(photo))
     throw new PosError(422, `La foto debe ser JPG de ${PHOTO_PX}×${PHOTO_PX} y pesar hasta ${PHOTO_MAX_BYTES / 1000} KB`);
   const values = [p.name, p.description, p.priceCents, JSON.stringify(p.options)];
-  transaction(() => {
+  await transaction(async () => {
     if (id === null)
-      id = Number(
-        run("INSERT INTO products (name, description, price_cents, options) VALUES (?, ?, ?, ?)", ...values).lastInsertRowid,
-      );
-    else run("UPDATE products SET name = ?, description = ?, price_cents = ?, options = ? WHERE id = ?", ...values, id);
-    if (photo) run("UPDATE products SET photo = ?, photo_at = ? WHERE id = ?", photo, Date.now(), id);
+      id = (
+        await run<{ id: number }>(
+          "INSERT INTO products (name, description, price_cents, options) VALUES ($1, $2, $3, $4) RETURNING id",
+          ...values,
+        )
+      ).rows[0].id;
+    else await run("UPDATE products SET name = $1, description = $2, price_cents = $3, options = $4 WHERE id = $5", ...values, id);
+    if (photo) await run("UPDATE products SET photo = $1, photo_at = $2 WHERE id = $3", Buffer.from(photo), Date.now(), id);
   });
 }
 
 /** Cuántos quedan de un platillo; `null` es sin límite. */
-export function setStock(id: number, stock: number | null) {
+export async function setStock(id: number, stock: number | null) {
   if (stock !== null) checkQuantity(stock, 0, 9999);
-  run("UPDATE products SET stock = ? WHERE id = ?", stock, id);
+  await run("UPDATE products SET stock = $1 WHERE id = $2", stock, id);
 }
 
 /** Aparta unidades del platillo; con un número negativo las devuelve. */
-function takeStock(productId: number, name: string, units: number) {
-  const { changes } = run(
-    "UPDATE products SET stock = stock - ?1 WHERE id = ?2 AND (stock IS NULL OR stock >= ?1)",
+async function takeStock(productId: number, name: string, units: number) {
+  const { changes } = await run(
+    "UPDATE products SET stock = stock - $1 WHERE id = $2 AND (stock IS NULL OR stock >= $1)",
     units,
     productId,
   );
@@ -182,43 +185,43 @@ function takeStock(productId: number, name: string, units: number) {
 }
 
 /** Solo lo oculta: los pedidos anteriores lo siguen usando. */
-export function removeProduct(id: number) {
-  run("UPDATE products SET active = 0 WHERE id = ?", id);
+export async function removeProduct(id: number) {
+  await run("UPDATE products SET active = 0 WHERE id = $1", id);
 }
 
-export const tables = () =>
-  all<TableRow>(
+export const tables = async () =>
+  (await all<TableRow>(
     `SELECT id, name, token, x, y, w, h, shape, seats,
-            linked_at AS linkedAt, seen_at AS seenAt, restart
+            linked_at AS "linkedAt", seen_at AS "seenAt", restart
      FROM dining_tables ORDER BY id`,
-  ).map((t): TableWithStatus => ({ ...t, connected: t.seenAt !== null && t.seenAt > Date.now() - CONNECTED_MS }));
+  )).map((t): TableWithStatus => ({ ...t, connected: t.seenAt !== null && t.seenAt > Date.now() - CONNECTED_MS }));
 
 /** Anota que el dispositivo de la mesa sigue vivo. */
-export function markSeen(tableId: number) {
+export async function markSeen(tableId: number) {
   const now = Date.now();
   // Solo avisa al panel si acaba de conectarse.
-  const back = run(
-    "UPDATE dining_tables SET seen_at = ? WHERE id = ? AND (seen_at IS NULL OR seen_at <= ?)",
+  const back = await run(
+    "UPDATE dining_tables SET seen_at = $1 WHERE id = $2 AND (seen_at IS NULL OR seen_at <= $3)",
     now,
     tableId,
     now - CONNECTED_MS,
   );
-  if (!back.changes) runQuiet("UPDATE dining_tables SET seen_at = ? WHERE id = ?", now, tableId);
+  if (!back.changes) await runQuiet("UPDATE dining_tables SET seen_at = $1 WHERE id = $2", now, tableId);
 }
 
 /** Pide al dispositivo que se reinicie la próxima vez que consulte su pedido. */
-export function restartDevice(tableId: number) {
-  run("UPDATE dining_tables SET restart = 1 WHERE id = ?", tableId);
+export async function restartDevice(tableId: number) {
+  await run("UPDATE dining_tables SET restart = 1 WHERE id = $1", tableId);
 }
 
 /** Si hay un reinicio pendiente; solo lo entrega una vez. */
-export const takeRestart = (tableId: number) =>
-  run("UPDATE dining_tables SET restart = 0 WHERE id = ? AND restart = 1", tableId).changes > 0;
+export const takeRestart = async (tableId: number) =>
+  (await run("UPDATE dining_tables SET restart = 0 WHERE id = $1 AND restart = 1", tableId)).changes > 0;
 
 /** Cambia el token: el dispositivo deja de funcionar y vuelve a mostrar su código. El pedido se conserva. */
-export function unlinkDevice(tableId: number) {
-  run(
-    "UPDATE dining_tables SET token = ?, linked_at = NULL, seen_at = NULL, restart = 0 WHERE id = ?",
+export async function unlinkDevice(tableId: number) {
+  await run(
+    "UPDATE dining_tables SET token = $1, linked_at = NULL, seen_at = NULL, restart = 0 WHERE id = $2",
     randomUUID(),
     tableId,
   );
@@ -243,8 +246,8 @@ function cleanDesign(input: Partial<TableDesign>, fallback: TableDesign): TableD
 }
 
 /** Primer lugar libre de una cuadrícula, para que un elemento nuevo no caiga encima de otro. */
-function nextSpot() {
-  const placed = all<{ x: number; y: number }>(
+async function nextSpot() {
+  const placed = await all<{ x: number; y: number }>(
     "SELECT x, y FROM dining_tables UNION ALL SELECT x, y FROM chair_groups",
   );
   for (let i = 0; i < 200; i++) {
@@ -255,15 +258,15 @@ function nextSpot() {
   return { x: 48, y: 48 };
 }
 
-const defaultDesign = (): TableDesign => ({ ...nextSpot(), w: 104, h: 104, shape: "round", seats: 4 });
+const defaultDesign = async (): Promise<TableDesign> => ({ ...(await nextSpot()), w: 104, h: 104, shape: "round", seats: 4 });
 
-export function createTable(name: string, design: Partial<TableDesign> = {}) {
+export async function createTable(name: string, design: Partial<TableDesign> = {}) {
   if (!name) throw new PosError(422, "Falta el nombre");
   const token = randomUUID();
-  const d = cleanDesign(design, defaultDesign());
-  const added = run(
+  const d = cleanDesign(design, await defaultDesign());
+  const added = await run(
     `INSERT INTO dining_tables (name, token, x, y, w, h, shape, seats)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING`,
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8) ON CONFLICT DO NOTHING`,
     name, token, d.x, d.y, d.w, d.h, d.shape, d.seats,
   );
   if (!added.changes) throw new PosError(409, "Ya existe una mesa con ese nombre");
@@ -271,42 +274,42 @@ export function createTable(name: string, design: Partial<TableDesign> = {}) {
 }
 
 /** Guarda los lugares del plano de una sola vez. */
-export function saveLayout(entries: unknown) {
+export async function saveLayout(entries: unknown) {
   if (!Array.isArray(entries)) throw new PosError(422, "Faltan las posiciones");
-  const current = new Map(tables().map((table) => [table.id, table]));
-  transaction(() => {
+  const current = new Map((await tables()).map((table) => [table.id, table]));
+  await transaction(async () => {
     for (const entry of entries) {
       const id = Number((entry as { id?: unknown })?.id);
       if (!Number.isInteger(id)) continue;
       const table = current.get(id);
       if (!table) continue;
       const d = cleanDesign(entry as Partial<TableDesign>, table);
-      run("UPDATE dining_tables SET x = ?, y = ?, w = ?, h = ? WHERE id = ?", d.x, d.y, d.w, d.h, id);
+      await run("UPDATE dining_tables SET x = $1, y = $2, w = $3, h = $4 WHERE id = $5", d.x, d.y, d.w, d.h, id);
     }
   });
 }
 
 /** Cambia el nombre, la forma o el lugar de una mesa desde el diseñador. */
-export function updateTable(id: number, patch: Partial<TableDesign> & { name?: string }) {
-  const current = tables().find((t) => t.id === id);
+export async function updateTable(id: number, patch: Partial<TableDesign> & { name?: string }) {
+  const current = (await tables()).find((t) => t.id === id);
   if (!current) throw new PosError(404, "La mesa no existe");
   const name = patch.name === undefined ? current.name : patch.name.trim();
   if (!name) throw new PosError(422, "Falta el nombre");
-  if (name !== current.name && get("SELECT 1 FROM dining_tables WHERE name = ? AND id <> ?", name, id))
+  if (name !== current.name && (await get("SELECT 1 FROM dining_tables WHERE name = $1 AND id <> $2", name, id)))
     throw new PosError(409, "Ya existe una mesa con ese nombre");
   const d = cleanDesign(patch, current);
-  run(
-    "UPDATE dining_tables SET name = ?, x = ?, y = ?, w = ?, h = ?, shape = ?, seats = ? WHERE id = ?",
+  await run(
+    "UPDATE dining_tables SET name = $1, x = $2, y = $3, w = $4, h = $5, shape = $6, seats = $7 WHERE id = $8",
     name, d.x, d.y, d.w, d.h, d.shape, d.seats, id,
   );
-  return tables().find((t) => t.id === id)!;
+  return (await tables()).find((t) => t.id === id)!;
 }
 
 /** Quita una mesa del salón; solo si nunca tuvo cuentas. */
-export function deleteTable(id: number) {
-  const used = get<{ total: number }>("SELECT COUNT(*) AS total FROM orders WHERE table_id = ?", id)!.total;
+export async function deleteTable(id: number) {
+  const used = (await get<{ total: number }>("SELECT COUNT(*) AS total FROM orders WHERE table_id = $1", id))!.total;
   if (used) throw new PosError(409, "No se puede quitar: la mesa ya tiene cuentas registradas");
-  const removed = run("DELETE FROM dining_tables WHERE id = ?", id);
+  const removed = await run("DELETE FROM dining_tables WHERE id = $1", id);
   if (!removed.changes) throw new PosError(404, "La mesa no existe");
 }
 
@@ -327,46 +330,46 @@ function cleanChairDesign(input: Partial<ChairDesign>, fallback: ChairDesign): C
 }
 
 /** Un grupo de sillas sin mesa; no tiene cuenta ni pantalla. */
-export function createChairGroup(label: string, seats = 2) {
-  const d = cleanChairDesign({ seats }, { ...nextSpot(), w: 132, h: 84, seats: 2 });
+export async function createChairGroup(label: string, seats = 2) {
+  const d = cleanChairDesign({ seats }, { ...(await nextSpot()), w: 132, h: 84, seats: 2 });
   const name = label.trim() || "Sillas";
-  const { lastInsertRowid } = run(
-    "INSERT INTO chair_groups (label, x, y, w, h, seats) VALUES (?, ?, ?, ?, ?, ?)",
+  const { rows } = await run<{ id: number }>(
+    "INSERT INTO chair_groups (label, x, y, w, h, seats) VALUES ($1, $2, $3, $4, $5, $6) RETURNING id",
     name, d.x, d.y, d.w, d.h, d.seats,
   );
-  return chairGroups().find((group) => group.id === Number(lastInsertRowid))!;
+  return (await chairGroups()).find((group) => group.id === rows[0].id)!;
 }
 
 /** Guarda los lugares de todos los grupos de sillas. */
-export function saveChairLayout(entries: unknown) {
+export async function saveChairLayout(entries: unknown) {
   if (!Array.isArray(entries)) throw new PosError(422, "Faltan las posiciones");
-  const current = new Map(chairGroups().map((group) => [group.id, group]));
-  transaction(() => {
+  const current = new Map((await chairGroups()).map((group) => [group.id, group]));
+  await transaction(async () => {
     for (const entry of entries) {
       const id = Number((entry as { id?: unknown })?.id);
       if (!Number.isInteger(id)) continue;
       const group = current.get(id);
       if (!group) continue;
       const d = cleanChairDesign(entry as Partial<ChairDesign>, group);
-      run("UPDATE chair_groups SET x = ?, y = ?, w = ?, h = ? WHERE id = ?", d.x, d.y, d.w, d.h, id);
+      await run("UPDATE chair_groups SET x = $1, y = $2, w = $3, h = $4 WHERE id = $5", d.x, d.y, d.w, d.h, id);
     }
   });
 }
 
-export function updateChairGroup(id: number, patch: Partial<ChairDesign> & { label?: string }) {
-  const current = chairGroups().find((group) => group.id === id);
+export async function updateChairGroup(id: number, patch: Partial<ChairDesign> & { label?: string }) {
+  const current = (await chairGroups()).find((group) => group.id === id);
   if (!current) throw new PosError(404, "El grupo de sillas no existe");
   const label = patch.label === undefined ? current.label : patch.label.trim() || "Sillas";
   const d = cleanChairDesign(patch, current);
-  run(
-    "UPDATE chair_groups SET label = ?, x = ?, y = ?, w = ?, h = ?, seats = ? WHERE id = ?",
+  await run(
+    "UPDATE chair_groups SET label = $1, x = $2, y = $3, w = $4, h = $5, seats = $6 WHERE id = $7",
     label, d.x, d.y, d.w, d.h, d.seats, id,
   );
-  return chairGroups().find((group) => group.id === id)!;
+  return (await chairGroups()).find((group) => group.id === id)!;
 }
 
-export function deleteChairGroup(id: number) {
-  const removed = run("DELETE FROM chair_groups WHERE id = ?", id);
+export async function deleteChairGroup(id: number) {
+  const removed = await run("DELETE FROM chair_groups WHERE id = $1", id);
   if (!removed.changes) throw new PosError(404, "El grupo de sillas no existe");
 }
 
@@ -390,16 +393,16 @@ const defaultRestaurant: Restaurant = {
   updatedAt: 0,
 };
 
-export function restaurant(): Restaurant {
+export async function restaurant(): Promise<Restaurant> {
   return (
-    get<Restaurant>(
-      `SELECT name, address, phone, rfc, ticket_footer AS ticketFooter, updated_at AS updatedAt
+    (await get<Restaurant>(
+      `SELECT name, address, phone, rfc, ticket_footer AS "ticketFooter", updated_at AS "updatedAt"
        FROM restaurant WHERE id = 1`,
-    ) ?? defaultRestaurant
+    )) ?? defaultRestaurant
   );
 }
 
-export function saveRestaurant(input: {
+export async function saveRestaurant(input: {
   name: string;
   address: string;
   phone: string;
@@ -417,18 +420,18 @@ export function saveRestaurant(input: {
   if (phone.length > 30) throw new PosError(422, "El teléfono es demasiado largo");
   if (rfc.length > 20) throw new PosError(422, "El RFC es demasiado largo");
   if (ticketFooter.length > 160) throw new PosError(422, "El mensaje del ticket es demasiado largo");
-  run(
+  await run(
     `UPDATE restaurant
-     SET name = ?, address = ?, phone = ?, rfc = ?, ticket_footer = ?, updated_at = ?
+     SET name = $1, address = $2, phone = $3, rfc = $4, ticket_footer = $5, updated_at = $6
      WHERE id = 1`,
     name, address, phone, rfc, ticketFooter, Date.now(),
   );
   return restaurant();
 }
 
-export function tableByToken(token: string): Table {
-  const table = get<Table>(
-    "SELECT id, name, token, x, y, w, h, shape, seats FROM dining_tables WHERE token = ?",
+export async function tableByToken(token: string): Promise<Table> {
+  const table = await get<Table>(
+    "SELECT id, name, token, x, y, w, h, shape, seats FROM dining_tables WHERE token = $1",
     token,
   );
   if (!table) throw new PosError(401, "Dispositivo no autorizado");
@@ -443,19 +446,19 @@ const MAX_PAIRINGS = 100;
 /** Dispositivos que esperan mesa. */
 export const pairings = () =>
   all<{ code: string; token: string }>(
-    "SELECT code, token FROM pairings WHERE created_at > ? ORDER BY created_at",
+    "SELECT code, token FROM pairings WHERE created_at > $1 ORDER BY created_at",
     Date.now() - PAIRING_MS,
   );
 
 /** Da un token a un ESP32 nuevo. No sirve hasta que el personal vincula su código con una mesa. */
-export function startPairing() {
-  run("DELETE FROM pairings WHERE created_at <= ?", Date.now() - PAIRING_MS);
-  if (pairings().length >= MAX_PAIRINGS) throw new PosError(429, "Hay demasiados dispositivos esperando");
+export async function startPairing() {
+  await run("DELETE FROM pairings WHERE created_at <= $1", Date.now() - PAIRING_MS);
+  if ((await pairings()).length >= MAX_PAIRINGS) throw new PosError(429, "Hay demasiados dispositivos esperando");
   const token = randomUUID();
   for (;;) {
     const code = String(randomInt(1000, 10_000));
-    const added = run(
-      "INSERT INTO pairings (code, token, created_at) VALUES (?, ?, ?) ON CONFLICT DO NOTHING",
+    const added = await run(
+      "INSERT INTO pairings (code, token, created_at) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING",
       code,
       token,
       Date.now(),
@@ -465,50 +468,50 @@ export function startPairing() {
 }
 
 /** Asigna a la mesa el dispositivo que muestra `code`; el que tenía antes deja de funcionar. */
-export function linkDevice(code: string, tableId: number) {
-  return transaction(() => {
-    const device = pairings().find((p) => p.code === code);
+export async function linkDevice(code: string, tableId: number) {
+  return transaction(async () => {
+    const device = (await pairings()).find((p) => p.code === code);
     if (!device) throw new PosError(404, "Ese código ya no es válido. Usa el que muestra la pantalla ahora");
-    const { changes } = run(
-      "UPDATE dining_tables SET token = ?, linked_at = ?, seen_at = NULL, restart = 0 WHERE id = ?",
+    const { changes } = await run(
+      "UPDATE dining_tables SET token = $1, linked_at = $2, seen_at = NULL, restart = 0 WHERE id = $3",
       device.token,
       Date.now(),
       tableId,
     );
     if (!changes) throw new PosError(404, "La mesa no existe");
-    run("DELETE FROM pairings WHERE code = ?", code);
+    await run("DELETE FROM pairings WHERE code = $1", code);
     return tableByToken(device.token);
   });
 }
 
 // --- Pedidos ---
 
-export type Order = ReturnType<typeof getOrder>;
+export type Order = Awaited<ReturnType<typeof getOrder>>;
 
 const unpaidCents = (items: Item[]) => items.reduce((sum, i) => sum + i.priceCents * i.unpaid, 0);
 
-export function getOrder(id: number) {
-  const row = get<{
+export async function getOrder(id: number) {
+  const row = await get<{
     tableId: number; table: string; paidAt: number | null; cancelled: number; discountPercent: number; fixedDiscount: number;
   }>(
-    `SELECT t.id AS tableId, t.name AS "table", o.paid_at AS paidAt, o.cancelled,
-       o.discount_percent AS discountPercent, o.discount_cents AS fixedDiscount
-     FROM orders o JOIN dining_tables t ON t.id = o.table_id WHERE o.id = ?`,
+    `SELECT t.id AS "tableId", t.name AS "table", o.paid_at AS "paidAt", o.cancelled,
+       o.discount_percent AS "discountPercent", o.discount_cents AS "fixedDiscount"
+     FROM orders o JOIN dining_tables t ON t.id = o.table_id WHERE o.id = $1`,
     id,
   );
   if (!row) throw new PosError(404, "El pedido no existe");
   const { cancelled, fixedDiscount, ...order } = row;
-  const items: Item[] = all<Omit<Item, "options" | "optionDetails"> & { options: string }>(
-    `SELECT i.id, i.product_id AS productId, i.name, i.price_cents AS priceCents, i.options, i.quantity, i.ordered, i.delivered,
-       MAX(0, i.quantity - COALESCE((SELECT SUM(pi.quantity) FROM payment_items pi
+  const items: Item[] = (await all<Omit<Item, "options" | "optionDetails"> & { options: string }>(
+    `SELECT i.id, i.product_id AS "productId", i.name, i.price_cents AS "priceCents", i.options, i.quantity, i.ordered, i.delivered,
+       GREATEST(0, i.quantity - COALESCE((SELECT SUM(pi.quantity) FROM payment_items pi
          JOIN payments p ON p.id = pi.payment_id WHERE pi.item_id = i.id AND p.status <> 'void'), 0)) AS unpaid
-     FROM order_items i WHERE i.order_id = ? AND i.quantity > 0 ORDER BY i.id`,
+     FROM order_items i WHERE i.order_id = $1 AND i.quantity > 0 ORDER BY i.id`,
     id,
-  ).map((i) => ({ ...i, ...readOptions(i.options), ordered: !!i.ordered, delivered: !!i.delivered }));
-  const payments = all<Payment>(
-    `SELECT id, method, status, base_cents AS baseCents, tip_cents AS tipCents, discount_cents AS discountCents,
-       created_at AS createdAt, qr_string AS qrString
-     FROM payments WHERE order_id = ? AND status <> 'void' ORDER BY id`,
+  )).map((i) => ({ ...i, ...readOptions(i.options), ordered: !!i.ordered, delivered: !!i.delivered }));
+  const payments = await all<Payment>(
+    `SELECT id, method, status, base_cents AS "baseCents", tip_cents AS "tipCents", discount_cents AS "discountCents",
+       created_at AS "createdAt", qr_string AS "qrString"
+     FROM payments WHERE order_id = $1 AND status <> 'void' ORDER BY id`,
     id,
   );
   const paid = payments.filter((p) => p.status === "paid");
@@ -546,21 +549,21 @@ export function getOrder(id: number) {
 }
 
 /** Uno por mesa ocupada; sin platillos mientras nadie haya pedido. */
-export const openOrders = () =>
-  all<{ id: number }>("SELECT id FROM orders WHERE paid_at IS NULL").map((o) => getOrder(o.id));
+export const openOrders = async () =>
+  Promise.all((await all<{ id: number }>("SELECT id FROM orders WHERE paid_at IS NULL ORDER BY id")).map((o) => getOrder(o.id)));
 
 /** Pagadas o canceladas, sin las mesas que se liberaron sin pedir nada. */
-export const closedOrders = () =>
-  all<{ id: number }>(
+export const closedOrders = async () =>
+  Promise.all((await all<{ id: number }>(
     `SELECT id FROM orders o WHERE paid_at IS NOT NULL
        AND EXISTS (SELECT 1 FROM order_items WHERE order_id = o.id AND quantity > 0)
      ORDER BY paid_at DESC LIMIT 20`,
-  ).map((o) => getOrder(o.id));
+  )).map((o) => getOrder(o.id)));
 
 /** Último pedido de la mesa, aunque ya esté pagado. Uno cancelado es como si no existiera. */
-export function lastOrder(tableId: number) {
-  const order = get<{ id: number; cancelled: number }>(
-    "SELECT id, cancelled FROM orders WHERE table_id = ? ORDER BY id DESC LIMIT 1",
+export async function lastOrder(tableId: number) {
+  const order = await get<{ id: number; cancelled: number }>(
+    "SELECT id, cancelled FROM orders WHERE table_id = $1 ORDER BY id DESC LIMIT 1",
     tableId,
   );
   return order && !order.cancelled ? getOrder(order.id) : null;
@@ -575,88 +578,90 @@ const hash = (value: unknown) => createHash("sha1").update(JSON.stringify(value)
 export async function watchOrder(token: string, known: string | null, signal: AbortSignal, holdMs = HOLD_MS) {
   const until = Date.now() + (known ? holdMs : 0);
   for (;;) {
-    const last = lastOrder(tableByToken(token).id);
+    // Antes de leer: lo que cambie a partir de aquí despierta la espera.
+    const seen = await changeVersion();
+    const last = await lastOrder((await tableByToken(token)).id);
     if (last?.status === "paying") await syncPayments(last.id);
     // Otra vez: pudieron desvincularlo mientras esperaba.
-    const { id } = tableByToken(token);
-    const order = lastOrder(id);
-    const menu = hash(products());
+    const { id } = await tableByToken(token);
+    const order = await lastOrder(id);
+    const menu = hash(await products());
     const version = hash([order, menu]);
-    const restart = !signal.aborted && takeRestart(id);
+    const restart = !signal.aborted && (await takeRestart(id));
     const left = until - Date.now();
     if (restart || signal.aborted || version !== known || left <= 0) return { order, menu, version, restart };
-    await nextChange(order?.pending?.method === "codi" ? Math.min(left, CHECK_EVERY_MS) : left, signal);
+    await nextChange(seen, order?.pending?.method === "codi" ? Math.min(left, CHECK_EVERY_MS) : left, signal);
   }
 }
 
-function openOrder(tableId: number) {
-  const order = get<{ id: number }>("SELECT id FROM orders WHERE table_id = ? AND paid_at IS NULL", tableId);
+async function openOrder(tableId: number) {
+  const order = await get<{ id: number }>("SELECT id FROM orders WHERE table_id = $1 AND paid_at IS NULL", tableId);
   if (!order) throw new PosError(409, "La mesa no tiene un pedido abierto");
   return getOrder(order.id);
 }
 
 /** Llegó alguien a la mesa: su pedido abierto es lo que despierta la pantalla. */
-export function assignTable(tableId: number) {
-  if (!tables().some((t) => t.id === tableId)) throw new PosError(404, "La mesa no existe");
-  run("INSERT INTO orders (table_id) VALUES (?) ON CONFLICT DO NOTHING", tableId);
+export async function assignTable(tableId: number) {
+  if (!(await tables()).some((t) => t.id === tableId)) throw new PosError(404, "La mesa no existe");
+  await run("INSERT INTO orders (table_id) VALUES ($1) ON CONFLICT DO NOTHING", tableId);
   return openOrder(tableId);
 }
 
 /** Se fueron sin pedir: la pantalla se vuelve a dormir. */
-export function releaseTable(tableId: number) {
-  return transaction(() => {
-    const order = openOrder(tableId);
+export async function releaseTable(tableId: number) {
+  return transaction(async () => {
+    const order = await openOrder(tableId);
     if (order.items.length) throw new PosError(409, "La mesa tiene platillos en su cuenta");
-    run("UPDATE orders SET paid_at = ? WHERE id = ?", Date.now(), order.id);
+    await run("UPDATE orders SET paid_at = $1 WHERE id = $2", Date.now(), order.id);
     return getOrder(order.id);
   });
 }
 
 /** Ordena lo que el comensal agregó. Repetirlo no duplica nada. */
-export function placeOrder(tableId: number) {
-  return transaction(() => {
-    const { id } = openOrder(tableId);
-    run("UPDATE order_items SET ordered = 1 WHERE order_id = ?", id);
+export async function placeOrder(tableId: number) {
+  return transaction(async () => {
+    const { id } = await openOrder(tableId);
+    await run("UPDATE order_items SET ordered = 1 WHERE order_id = $1", id);
     return getOrder(id);
   });
 }
 
 /** El personal puede corregir una cuenta que ya se empezó a pagar; el comensal no. */
-function editableOrder(tableId: number, staff: boolean) {
-  const order = openOrder(tableId);
+async function editableOrder(tableId: number, staff: boolean) {
+  const order = await openOrder(tableId);
   if (staff) {
     if (order.pending) throw new PosError(409, "Primero cancela el cobro que está en la pantalla");
   } else if (order.status !== "open") throw new PosError(409, "La cuenta ya se está pagando");
   return order;
 }
 
-function chosenOptions(productId: number, options: unknown) {
-  const product = products().find((p) => p.id === productId);
+async function chosenOptions(productId: number, options: unknown) {
+  const product = (await products()).find((p) => p.id === productId);
   if (!Array.isArray(options) || options.some((o) => !product?.options.includes(o)))
     throw new PosError(422, "Opción no disponible");
   return product?.optionDetails.filter((o) => options.includes(optionText(o))) ?? [];
 }
 
-export function addItem(tableId: number, productId: number, quantity: unknown = 1, options: unknown = [], staff = false) {
+export async function addItem(tableId: number, productId: number, quantity: unknown = 1, options: unknown = [], staff = false) {
   checkQuantity(quantity, 1, 99);
-  return transaction(() => {
-    const product = products().find((p) => p.id === productId);
+  return transaction(async () => {
+    const product = (await products()).find((p) => p.id === productId);
     if (!product) throw new PosError(404, "El platillo no existe");
-    const chosen = chosenOptions(productId, options);
+    const chosen = await chosenOptions(productId, options);
     const json = JSON.stringify(chosen);
     const priceCents = product.priceCents + extrasCents(chosen);
-    run("INSERT INTO orders (table_id) VALUES (?) ON CONFLICT DO NOTHING", tableId);
-    const order = editableOrder(tableId, staff);
-    takeStock(productId, product.name, quantity);
+    await run("INSERT INTO orders (table_id) VALUES ($1) ON CONFLICT DO NOTHING", tableId);
+    const order = await editableOrder(tableId, staff);
+    await takeStock(productId, product.name, quantity);
     const same = order.items.find(
       (i) => i.ordered === staff && !i.delivered && i.productId === productId && i.priceCents === priceCents && JSON.stringify(i.optionDetails) === json,
     );
     if (same) {
       checkQuantity(same.quantity + quantity, 1, 99);
-      run("UPDATE order_items SET quantity = quantity + ? WHERE id = ?", quantity, same.id);
+      await run("UPDATE order_items SET quantity = quantity + $1 WHERE id = $2", quantity, same.id);
     } else {
-      run(
-        "INSERT INTO order_items (order_id, product_id, name, price_cents, options, quantity, ordered) VALUES (?, ?, ?, ?, ?, ?, ?)",
+      await run(
+        "INSERT INTO order_items (order_id, product_id, name, price_cents, options, quantity, ordered) VALUES ($1, $2, $3, $4, $5, $6, $7)",
         order.id,
         productId,
         product.name,
@@ -671,58 +676,58 @@ export function addItem(tableId: number, productId: number, quantity: unknown = 
 }
 
 /** Cambia cantidad y opciones de un platillo; con cantidad 0 lo quita. */
-export function updateItem(tableId: number, itemId: number, quantity: unknown, options: unknown, staff = false) {
+export async function updateItem(tableId: number, itemId: number, quantity: unknown, options: unknown, staff = false) {
   checkQuantity(quantity, 0, 99);
-  return transaction(() => {
-    const order = editableOrder(tableId, staff);
+  return transaction(async () => {
+    const order = await editableOrder(tableId, staff);
     const item = order.items.find((i) => i.id === itemId);
     if (!item) throw new PosError(404, "El platillo no está en el pedido");
     if (item.ordered && !staff) throw new PosError(409, `${item.name} ya se ordenó. Pide al personal que lo cambie`);
     const covered = item.quantity - item.unpaid;
     if (quantity < covered) throw new PosError(409, `Ya se pagaron ${covered} de ${item.name}`);
     // Sin opciones nuevas se conservan las que tenía, aunque el menú haya cambiado.
-    const chosen = options === undefined ? item.optionDetails : chosenOptions(item.productId, options);
+    const chosen = options === undefined ? item.optionDetails : await chosenOptions(item.productId, options);
     const priceCents = item.priceCents - extrasCents(item.optionDetails) + extrasCents(chosen);
     // Si alguien paga un QR cancelado, era por el precio anterior: ya no cubre este platillo.
-    if (priceCents !== item.priceCents) run("DELETE FROM payment_items WHERE item_id = ?", itemId);
-    takeStock(item.productId, item.name, quantity - item.quantity);
-    run(
-      "UPDATE order_items SET quantity = ?, price_cents = ?, options = ? WHERE id = ?",
+    if (priceCents !== item.priceCents) await run("DELETE FROM payment_items WHERE item_id = $1", itemId);
+    await takeStock(item.productId, item.name, quantity - item.quantity);
+    await run(
+      "UPDATE order_items SET quantity = $1, price_cents = $2, options = $3 WHERE id = $4",
       quantity, priceCents, JSON.stringify(chosen), itemId,
     );
     // Si el personal quita lo único que faltaba por pagar, la cuenta queda pagada.
-    closeIfPaid(order.id);
+    await closeIfPaid(order.id);
     return getOrder(order.id);
   });
 }
 
 /** Marca como entregados los platillos que vio el personal; si cambiaron antes o no se han ordenado, no. */
-export function deliver(orderId: number, seen: unknown) {
+export async function deliver(orderId: number, seen: unknown) {
   if (!Array.isArray(seen)) throw new PosError(422, "Faltan los platillos");
-  return transaction(() => {
-    const { items } = getOrder(orderId);
+  return transaction(async () => {
+    const { items } = await getOrder(orderId);
     for (const line of seen) {
       const item = items.find((i) => i.id === line?.id);
       if (!item?.ordered || item.quantity !== line.quantity || JSON.stringify(item.options) !== JSON.stringify(line.options))
         throw new PosError(409, "El pedido acaba de cambiar. Revísalo antes de marcarlo como entregado");
-      run("UPDATE order_items SET delivered = 1 WHERE id = ?", item.id);
+      await run("UPDATE order_items SET delivered = 1 WHERE id = $1", item.id);
     }
     return getOrder(orderId);
   });
 }
 
 /** Descuento a toda la cuenta, en porcentaje o en centavos. Reemplaza al anterior; con 0 se quita. */
-export function setDiscount(orderId: number, percent: unknown, cents: unknown) {
-  return transaction(() => {
-    const order = editableOrder(getOrder(orderId).tableId, true);
+export async function setDiscount(orderId: number, percent: unknown, cents: unknown) {
+  return transaction(async () => {
+    const order = await editableOrder((await getOrder(orderId)).tableId, true);
     if (order.id !== orderId) throw new PosError(409, "La cuenta ya se cerró");
     const amount = percent ?? cents;
     if (!Number.isInteger(amount) || (amount as number) < 0) throw new PosError(422, "El descuento debe ser un número entero");
     if (percent != null && (percent as number) > 100) throw new PosError(422, "El descuento no puede pasar de 100 %");
     if (percent == null && (cents as number) > order.subtotalCents)
       throw new PosError(422, "El descuento no puede ser mayor que la cuenta");
-    run(
-      "UPDATE orders SET discount_percent = ?, discount_cents = ? WHERE id = ?",
+    await run(
+      "UPDATE orders SET discount_percent = $1, discount_cents = $2 WHERE id = $3",
       percent == null ? 0 : (amount as number),
       percent == null ? (amount as number) : 0,
       orderId,
@@ -731,8 +736,8 @@ export function setDiscount(orderId: number, percent: unknown, cents: unknown) {
   });
 }
 
-function cancellableOrder(orderId: number) {
-  const order = getOrder(orderId);
+async function cancellableOrder(orderId: number) {
+  const order = await getOrder(orderId);
   if (order.paidAt) throw new PosError(409, "La cuenta ya se cerró");
   if (order.paid.length) throw new PosError(409, "Ya se recibió un pago. Quita los platillos que faltan o cóbralos en caja");
   return order;
@@ -740,13 +745,13 @@ function cancellableOrder(orderId: number) {
 
 /** Cancela la cuenta completa: no se cobra y la mesa queda libre. */
 export async function cancelOrder(orderId: number) {
-  cancellableOrder(orderId);
+  await cancellableOrder(orderId);
   await voidPending(orderId);
-  return transaction(() => {
+  return transaction(async () => {
     // Lo que ya se llevó a la mesa no regresa al inventario.
-    for (const item of cancellableOrder(orderId).items)
-      if (!item.delivered) takeStock(item.productId, item.name, -item.quantity);
-    run("UPDATE orders SET paid_at = ?, cancelled = 1 WHERE id = ?", Date.now(), orderId);
+    for (const item of (await cancellableOrder(orderId)).items)
+      if (!item.delivered) await takeStock(item.productId, item.name, -item.quantity);
+    await run("UPDATE orders SET paid_at = $1, cancelled = 1 WHERE id = $2", Date.now(), orderId);
     return getOrder(orderId);
   });
 }
@@ -776,15 +781,15 @@ function quote(order: Order, selection?: unknown) {
   return { lines, baseCents: grossCents - discountCents, discountCents };
 }
 
-function insertPayment(orderId: number, lines: Map<number, number>, p: Omit<Payment, "id" | "createdAt"> & { codiId: string | null }) {
+async function insertPayment(orderId: number, lines: Map<number, number>, p: Omit<Payment, "id" | "createdAt"> & { codiId: string | null }) {
   const now = Date.now();
-  const { lastInsertRowid } = run(
+  const { rows } = await run<{ id: number }>(
     `INSERT INTO payments (order_id, method, status, base_cents, tip_cents, discount_cents, created_at, codi_id, qr_string, expires_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING id`,
     orderId, p.method, p.status, p.baseCents, p.tipCents, p.discountCents, now, p.codiId, p.qrString, now + QR_SECONDS * 1000,
   );
   for (const [itemId, quantity] of lines)
-    run("INSERT INTO payment_items (payment_id, item_id, quantity) VALUES (?, ?, ?)", lastInsertRowid, itemId, quantity);
+    await run("INSERT INTO payment_items (payment_id, item_id, quantity) VALUES ($1, $2, $3)", rows[0].id, itemId, quantity);
 }
 
 const tip = (baseCents: number, percent: number) => Math.round((baseCents * percent) / 100);
@@ -796,7 +801,7 @@ function checkCharge(baseCents: number) {
 /** Genera el QR de toda la cuenta o, con `selection`, el de un comensal. */
 export async function createPayment(tableId: number, tipPercent: unknown, selection?: unknown) {
   checkQuantity(tipPercent, 0, 100);
-  const order = openOrder(tableId);
+  const order = await openOrder(tableId);
   const { baseCents } = quote(order, selection);
   checkCharge(baseCents);
   const tipCents = tip(baseCents, tipPercent);
@@ -810,11 +815,11 @@ export async function createPayment(tableId: number, tipPercent: unknown, select
     const reason = error instanceof NoConnection ? "No hay internet para generar el QR" : "No se pudo generar el QR";
     throw new PosError(502, `${reason}. Puedes pagar en efectivo`);
   });
-  return transaction(() => {
+  return transaction(async () => {
     // La cuenta pudo cambiar mientras pey creaba el QR.
-    const now = quote(openOrder(tableId), selection);
+    const now = quote(await openOrder(tableId), selection);
     if (now.baseCents !== baseCents) throw new PosError(409, "La cuenta cambió, intenta de nuevo");
-    insertPayment(order.id, now.lines, {
+    await insertPayment(order.id, now.lines, {
       method: "codi", status: "pending", baseCents, tipCents, discountCents: now.discountCents, codiId: qr.id, qrString: qr.qrString,
     });
     return getOrder(order.id);
@@ -822,13 +827,13 @@ export async function createPayment(tableId: number, tipPercent: unknown, select
 }
 
 /** Deja la cuenta esperando a que el personal reciba el efectivo. Con `selection`, la de un comensal. */
-export function requestCash(tableId: number, tipPercent: unknown, selection?: unknown) {
+export async function requestCash(tableId: number, tipPercent: unknown, selection?: unknown) {
   checkQuantity(tipPercent, 0, 100);
-  return transaction(() => {
-    const order = openOrder(tableId);
+  return transaction(async () => {
+    const order = await openOrder(tableId);
     const { lines, baseCents, discountCents } = quote(order, selection);
     checkCharge(baseCents);
-    insertPayment(order.id, lines, {
+    await insertPayment(order.id, lines, {
       method: "efectivo", status: "pending", baseCents, tipCents: tip(baseCents, tipPercent), discountCents,
       codiId: null, qrString: null,
     });
@@ -837,23 +842,23 @@ export function requestCash(tableId: number, tipPercent: unknown, selection?: un
 }
 
 /** El personal ya recibió el efectivo. */
-export function confirmCash(paymentId: number) {
-  return transaction(() => {
-    const { changes } = run(
-      "UPDATE payments SET status = 'paid' WHERE id = ? AND status = 'pending' AND method = 'efectivo'",
+export async function confirmCash(paymentId: number) {
+  return transaction(async () => {
+    const { changes } = await run(
+      "UPDATE payments SET status = 'paid' WHERE id = $1 AND status = 'pending' AND method = 'efectivo'",
       paymentId,
     );
     if (!changes) throw new PosError(409, "Ese cobro ya se confirmó o se canceló");
-    const { orderId } = get<{ orderId: number }>("SELECT order_id AS orderId FROM payments WHERE id = ?", paymentId)!;
-    closeIfPaid(orderId);
+    const { orderId } = (await get<{ orderId: number }>('SELECT order_id AS "orderId" FROM payments WHERE id = $1', paymentId))!;
+    await closeIfPaid(orderId);
     return getOrder(orderId);
   });
 }
 
-function closeIfPaid(orderId: number) {
-  const order = getOrder(orderId);
+async function closeIfPaid(orderId: number) {
+  const order = await getOrder(orderId);
   if (!order.pending && order.items.length && order.items.every((i) => !i.unpaid))
-    run("UPDATE orders SET paid_at = ? WHERE id = ? AND paid_at IS NULL", Date.now(), orderId);
+    await run("UPDATE orders SET paid_at = $1 WHERE id = $2 AND paid_at IS NULL", Date.now(), orderId);
 }
 
 const checking = new Map<number, Promise<void>>();
@@ -866,10 +871,10 @@ let offlineUntil = 0;
 export async function syncPayments(orderId: number | null = null, everyMs = CHECK_EVERY_MS) {
   const now = Date.now();
   if (everyMs && now < offlineUntil) return;
-  const due = all<{ id: number; orderId: number; codiId: string; amountCents: number; expiresAt: number }>(
-    `SELECT id, order_id AS orderId, codi_id AS codiId, base_cents + tip_cents AS amountCents, expires_at AS expiresAt
+  const due = await all<{ id: number; orderId: number; codiId: string; amountCents: number; expiresAt: number }>(
+    `SELECT id, order_id AS "orderId", codi_id AS "codiId", base_cents + tip_cents AS "amountCents", expires_at AS "expiresAt"
      FROM payments
-     WHERE method = 'codi' AND checked_at <= ?1 AND (?2 IS NULL OR order_id = ?2)
+     WHERE method = 'codi' AND checked_at <= $1 AND ($2::integer IS NULL OR order_id = $2)
        AND (status = 'pending' OR (status = 'void' AND checked_at < expires_at + ${GRACE_MS}))`,
     now - everyMs,
     orderId,
@@ -884,20 +889,20 @@ export async function syncPayments(orderId: number | null = null, everyMs = CHEC
         if (error instanceof NoConnection) offlineUntil = Date.now() + OFFLINE_RETRY_MS;
         return;
       }
-      transaction(() => {
-        runQuiet("UPDATE payments SET checked_at = ? WHERE id = ?", now, p.id);
+      await transaction(async () => {
+        await runQuiet("UPDATE payments SET checked_at = $1 WHERE id = $2", now, p.id);
         if (cents >= p.amountCents) {
           // Si la cuenta ya estaba cerrada es un cobro repetido: su descuento no cuenta otra vez.
-          run(
+          await run(
             `UPDATE payments SET status = 'paid', discount_cents =
                CASE WHEN (SELECT paid_at FROM orders WHERE id = order_id) IS NULL THEN discount_cents ELSE 0 END
-             WHERE id = ?`,
+             WHERE id = $1`,
             p.id,
           );
         } else if (now > p.expiresAt + GRACE_MS) {
-          run("UPDATE payments SET status = 'void' WHERE id = ? AND status = 'pending'", p.id);
+          await run("UPDATE payments SET status = 'void' WHERE id = $1 AND status = 'pending'", p.id);
         }
-        closeIfPaid(p.orderId);
+        await closeIfPaid(p.orderId);
       });
     };
     const running = checking.get(p.id) ?? check().finally(() => checking.delete(p.id));
@@ -910,14 +915,14 @@ export async function syncPayments(orderId: number | null = null, everyMs = CHEC
 
 async function voidPending(orderId: number) {
   await syncPayments(orderId, 0);
-  run("UPDATE payments SET status = 'void' WHERE order_id = ? AND status = 'pending'", orderId);
+  await run("UPDATE payments SET status = 'void' WHERE order_id = $1 AND status = 'pending'", orderId);
   // Un QR cancelado antes pudo pagarse después y ya cubrir todo.
-  closeIfPaid(orderId);
+  await closeIfPaid(orderId);
 }
 
 /** Cancela el QR o el cobro en efectivo, salvo que ya se haya pagado. */
 export async function cancelPayment(tableId: number) {
-  const { id } = openOrder(tableId);
+  const { id } = await openOrder(tableId);
   await voidPending(id);
   return getOrder(id);
 }
@@ -925,13 +930,13 @@ export async function cancelPayment(tableId: number) {
 /** Cobra en caja (efectivo o terminal) lo que falte de la cuenta. */
 export async function payAtCounter(orderId: number) {
   await voidPending(orderId);
-  return transaction(() => {
-    const order = getOrder(orderId);
+  return transaction(async () => {
+    const order = await getOrder(orderId);
     const { lines, baseCents, discountCents } = quote(order);
-    insertPayment(orderId, lines, {
+    await insertPayment(orderId, lines, {
       method: "caja", status: "paid", baseCents, tipCents: 0, discountCents, codiId: null, qrString: null,
     });
-    closeIfPaid(orderId);
+    await closeIfPaid(orderId);
     return getOrder(orderId);
   });
 }
@@ -963,15 +968,15 @@ const localDayKey = (date: Date) =>
   `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
 
 /** Ventas de hoy y de los últimos 7 días, con medios de pago y platillos más vendidos. */
-export function salesReport(): SalesReport {
+export async function salesReport(): Promise<SalesReport> {
   const today = new Date();
   today.setHours(0, 0, 0, 0);
   const first = new Date(today);
   first.setDate(first.getDate() - 6);
 
-  const payments = all<{ method: string; baseCents: number; tipCents: number; createdAt: number }>(
-    `SELECT method, base_cents AS baseCents, tip_cents AS tipCents, created_at AS createdAt
-     FROM payments WHERE status = 'paid' AND created_at >= ? ORDER BY created_at`,
+  const payments = await all<{ method: string; baseCents: number; tipCents: number; createdAt: number }>(
+    `SELECT method, base_cents AS "baseCents", tip_cents AS "tipCents", created_at AS "createdAt"
+     FROM payments WHERE status = 'paid' AND created_at >= $1 ORDER BY created_at`,
     first.getTime(),
   );
 
@@ -1008,16 +1013,16 @@ export function salesReport(): SalesReport {
     }
   }
 
-  const orders = get<{ total: number }>(
-    "SELECT COUNT(*) AS total FROM orders WHERE paid_at >= ? AND NOT cancelled",
+  const orders = (await get<{ total: number }>(
+    "SELECT COUNT(*) AS total FROM orders WHERE paid_at >= $1 AND cancelled = 0",
     todayStart,
-  )!.total;
+  ))!.total;
 
-  const topProducts = all<{ name: string; quantity: number; totalCents: number }>(
-    `SELECT oi.name, SUM(oi.quantity) AS quantity, SUM(oi.price_cents * oi.quantity) AS totalCents
+  const topProducts = await all<{ name: string; quantity: number; totalCents: number }>(
+    `SELECT oi.name, SUM(oi.quantity) AS quantity, SUM(oi.price_cents * oi.quantity) AS "totalCents"
      FROM order_items oi JOIN orders o ON o.id = oi.order_id
-     WHERE o.paid_at >= ? AND NOT o.cancelled AND oi.quantity > 0
-     GROUP BY oi.name ORDER BY quantity DESC, totalCents DESC LIMIT 5`,
+     WHERE o.paid_at >= $1 AND o.cancelled = 0 AND oi.quantity > 0
+     GROUP BY oi.name ORDER BY quantity DESC, "totalCents" DESC LIMIT 5`,
     first.getTime(),
   );
 

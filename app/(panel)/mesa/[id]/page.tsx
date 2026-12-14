@@ -53,10 +53,10 @@ const paymentName = { codi: "CoDi", caja: "Caja", efectivo: "Efectivo" } as cons
 async function TableOrder({ params }: PageProps<"/mesa/[id]">) {
   await requireStaff();
   const id = Number((await params).id);
-  const table = tables().find((t) => t.id === id);
+  const table = (await tables()).find((t) => t.id === id);
   if (!table) notFound();
   await syncPayments();
-  const last = lastOrder(id);
+  const [last, menu] = await Promise.all([lastOrder(id), products()]);
   const order = last?.status === "paid" ? null : last;
   const status = !order
     ? { label: "Libre", className: "bg-emerald-50 text-emerald-700", dot: "bg-emerald-500" }
@@ -278,7 +278,7 @@ async function TableOrder({ params }: PageProps<"/mesa/[id]">) {
               >
                 <input type="hidden" name="tableId" value={id} />
                 {/* La llave lo vacía después de agregar. */}
-                <ProductPicker key={order?.subtotalCents} products={products()} />
+                <ProductPicker key={order?.subtotalCents} products={menu} />
                 <button className={`${buttonPrimary} w-full`}>
                   <IconPlus className="size-4" /> Agregar a la cuenta
                 </button>

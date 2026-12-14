@@ -218,7 +218,7 @@ function ProductCard({ product }: { product: Product }) {
 
 async function Menu() {
   await requireStaff();
-  const menu = products();
+  const menu = await products();
   const available = menu.filter((product) => product.available).length;
   const soldout = menu.length - available;
   return (

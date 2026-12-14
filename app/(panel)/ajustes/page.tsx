@@ -107,10 +107,7 @@ function TicketPreview({ info }: { info: Restaurant }) {
 
 async function Settings() {
   await requireStaff();
-  const info = restaurant();
-  const allTables = tables();
-  const chairs = chairGroups();
-  const menu = products();
+  const [info, allTables, chairs, menu] = await Promise.all([restaurant(), tables(), chairGroups(), products()]);
   const connected = allTables.filter((table) => table.connected).length;
 
   const information = (

@@ -2,7 +2,7 @@ import { IconCheck } from "@/app/icons";
 import { money } from "@/Libs/Money";
 import { extrasCents, type Item, type Order, type tables } from "@/Libs/Pos";
 
-export function DeviceStatus({ table }: { table: ReturnType<typeof tables>[number] }) {
+export function DeviceStatus({ table }: { table: Awaited<ReturnType<typeof tables>>[number] }) {
   if (table.connected) return <span className="font-medium text-emerald-700">Conectado</span>;
   if (table.seenAt)
     return (

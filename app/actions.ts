@@ -81,7 +81,7 @@ export async function saveTableDesign(
 export async function addTableDesign(name: string, seats: number, shape: pos.TableShape) {
   await requireStaff();
   try {
-    const table = pos.createTable(name.trim(), { seats, shape });
+    const table = await pos.createTable(name.trim(), { seats, shape });
     return {
       table: {
         id: table.id, name: table.name, x: table.x, y: table.y,
@@ -106,7 +106,7 @@ export async function saveChairLayout(entries: { id: number; x: number; y: numbe
 export async function addChairGroup(label: string, seats: number) {
   await requireStaff();
   try {
-    const group = pos.createChairGroup(label, seats);
+    const group = await pos.createChairGroup(label, seats);
     return {
       group: {
         id: group.id, label: group.label, x: group.x, y: group.y,
@@ -132,7 +132,7 @@ export async function deleteChairGroup(id: number) {
 
 /** Datos del restaurante que se usan en el panel y en el ticket. */
 export async function saveRestaurantSettings(_: State, form: FormData) {
-  const current = pos.restaurant();
+  const current = await pos.restaurant();
   const field = (name: string, fallback: string) =>
     form.has(name) ? text(form, name) : fallback;
   return staff(() =>

@@ -36,7 +36,7 @@ Después continúa **con lo que el proyecto ya usa**. No cambies de framework ni
 En el mecanismo de configuración que ya use el proyecto, fuera del control de versiones:
 
 - Lista de redes WiFi en orden de preferencia: la principal y, opcional, una de respaldo. De cada una: nombre, contraseña y URL del servidor en esa red.
-- La URL en la red principal es `http://192.168.100.164:3000` por ahora. Usa `http`, sin TLS; `localhost` no funciona.
+- La URL del servidor es la de Vercel, por ejemplo `https://tu-proyecto.vercel.app`: siempre `https`. Valida el certificado con el paquete de certificados raíz del framework (en ESP-IDF, `esp_crt_bundle_attach`); no desactives la validación. Para pruebas en la red local también acepta una URL `http://`.
 
 ## 4. API del servidor
 
@@ -166,7 +166,7 @@ Todas las peticiones llevan `Authorization: Bearer <token>`, excepto `pair` y la
 
 ### Pagar en efectivo
 
-Sin internet no se puede generar el QR y `POST payments` responde `502`. Entonces el comensal puede pagar en efectivo: manda **el mismo cuerpo** más `"method": "efectivo"`.
+Si pey no responde, no se puede generar el QR y `POST payments` responde `502`. Entonces el comensal puede pagar en efectivo: manda **el mismo cuerpo** más `"method": "efectivo"`.
 
 ```json
 { "tipPercent": 10, "method": "efectivo" }
@@ -316,7 +316,8 @@ Hay comida si el pedido es `open` o `paying` y `items` no está vacío. **Con co
 
 ### Sin internet y red de respaldo
 
-- El servidor está en el mismo local. **No tener internet no es estar sin conexión:** no pruebes si hay internet ni dependas de él (hora por NTP, páginas de prueba, nada). Lo único que cuenta es si el servidor responde; cualquier respuesta HTTP, aunque sea un error, es que sí.
+- El servidor está en internet: sin internet no hay pedidos. No pruebes la conexión con otras páginas: lo único que cuenta es si el servidor responde; cualquier respuesta HTTP, aunque sea un error, es que sí.
+- La validación del certificado necesita la hora: sincronízala por NTP al conectar.
 - Si el WiFi se cae o el servidor deja de responder por 60 segundos, prueba la siguiente red de la lista, hasta 15 segundos cada una, y da vueltas hasta que el servidor responda. Quédate en esa mientras funcione.
 - Cambiar de red no borra el token ni lo que el comensal está haciendo. Al reconectar, pide menú y pedido.
 
@@ -324,9 +325,9 @@ Hay comida si el pedido es `open` o `paying` y `items` no está vacío. **Con co
 
 Detalles que suelen causar errores:
 
-- Responde con `Transfer-Encoding: chunked`: **no hay `Content-Length`**. Lee hasta el final en un búfer que crezca, en PSRAM.
+- Puede responder con `Transfer-Encoding: chunked`, sin `Content-Length`. Lee hasta el final en un búfer que crezca, en PSRAM.
 - No mandes `Accept-Encoding: gzip`, o la respuesta llegará comprimida.
-- Cierra las conexiones inactivas a los 5 segundos. Si las reutilizas, tolera que ya estén cerradas.
+- Reutiliza la conexión TLS (keep-alive): abrir una nueva cuesta memoria y casi un segundo. Tolera que el servidor la haya cerrado y reconecta.
 
 ## 9. Fotos
 
@@ -404,7 +405,7 @@ Está terminado cuando, en la placa:
 - [ ] El logotipo de pey se ve azul, y el GIF no hace lenta la pantalla del QR.
 - [ ] Al agregar o quitar un platillo desde el panel, la pantalla lo muestra en menos de 15 segundos.
 - [ ] Reiniciar y Desvincular desde el panel funcionan sin perder el pedido.
-- [ ] Sin internet pero con WiFi, se puede pedir; al pagar avisa que no hay QR y ofrece efectivo.
+- [ ] Si pey no responde, al pagar avisa que no hay QR y ofrece efectivo.
 - [ ] Al confirmar el efectivo en el panel, la pantalla muestra el ticket y se apaga.
 - [ ] Con dos redes configuradas, al apagar una cambia sola a la otra sin perder el pedido.
 - [ ] Apagar el WiFi y volver a encenderlo no pierde el pedido, no traba la interfaz ni duplica platillos.

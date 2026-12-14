@@ -11,8 +11,9 @@ export const metadata = { title: "Diseño" };
 
 async function Design() {
   await requireStaff();
-  const occupied = new Set(openOrders().map((order) => order.tableId));
-  const list: DesignTable[] = tables().map((table) => ({
+  const [open, allTables, groups] = await Promise.all([openOrders(), tables(), chairGroups()]);
+  const occupied = new Set(open.map((order) => order.tableId));
+  const list: DesignTable[] = allTables.map((table) => ({
     id: table.id,
     name: table.name,
     x: table.x,
@@ -23,7 +24,7 @@ async function Design() {
     seats: table.seats,
     occupied: occupied.has(table.id),
   }));
-  const chairs: DesignChair[] = chairGroups().map((group) => ({
+  const chairs: DesignChair[] = groups.map((group) => ({
     id: group.id,
     label: group.label,
     x: group.x,

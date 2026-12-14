@@ -45,6 +45,8 @@ next-env.d.ts
 # base de datos local
 /pos.db*
 /demo.db*
+/demo-db/
+/pos-data/
 *.db
 *.db-*
 *.db-journal

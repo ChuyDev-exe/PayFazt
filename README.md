@@ -79,6 +79,7 @@ Completa `.env.local`:
 ```bash
 ADMIN_PASSWORD=tu-contraseña-del-panel
 PEY_API_KEY=tu-llave-de-pey-con-codi
+DATABASE_URL=postgresql://...   # la de Supabase, o pglite:pos-data para trabajar sin internet
 ```
 
 Arranca el panel:
@@ -95,7 +96,24 @@ Abre <http://localhost:3000>, entra con `ADMIN_PASSWORD` y:
 4. Configura los datos del restaurante en **Ajustes**.
 5. Vincula un ESP32 desde **Dispositivos**.
 
-Los datos se guardan en `pos.db` (SQLite). La ruta se puede cambiar con `POS_DB`. El esquema se actualiza solo con las migraciones internas.
+Los datos se guardan en Postgres (Supabase). Las tablas se crean solas la primera vez que arranca el servidor.
+
+## Publicar en Vercel con Supabase
+
+1. **Supabase:** crea un proyecto en la región **East US (North Virginia)**, la misma donde corre Vercel: cada pantalla hace varias consultas por petición y la distancia se nota. En **Connect → Transaction pooler** copia la dirección (puerto `6543`) y pon tu contraseña de la base.
+2. **Copiar tus datos (opcional):** si ya usabas la versión con `pos.db`, con `DATABASE_URL` de Supabase en `.env.local`:
+   ```bash
+   node --env-file=.env.local scripts/copiar-a-supabase.mjs pos.db
+   ```
+   Copia menú, fotos, mesas, plano, cuentas e información del restaurante. Solo funciona con una base vacía.
+3. **Vercel:** importa el repositorio y agrega `ADMIN_PASSWORD`, `PEY_API_KEY` y `DATABASE_URL` en **Settings → Environment Variables**. Despliega.
+4. **ESP32:** cambia la URL del servidor a la de Vercel, con `https` (ver `docs/prompt-esp32.md`).
+
+Ten en cuenta:
+
+- **Sin internet en el restaurante no funciona nada**: ni pedidos ni pantallas.
+- El plan gratuito de Vercel no permite uso comercial.
+- Las tablas tienen seguridad por filas activada y sin políticas: la API pública de Supabase no puede leerlas; solo el servidor.
 
 ## Configuración
 
@@ -103,7 +121,7 @@ Los datos se guardan en `pos.db` (SQLite). La ruta se puede cambiar con `POS_DB`
 | --- | :---: | --- |
 | `ADMIN_PASSWORD` | Sí | Contraseña del panel. También firma la sesión. |
 | `PEY_API_KEY` | Sí para CoDi | Llave de pey con CoDi activo. Sin ella no se generan QR. |
-| `POS_DB` | No | Ruta de SQLite. Por defecto `pos.db`. |
+| `DATABASE_URL` | Sí | Postgres. En Supabase, el *Transaction pooler* (puerto `6543`). `pglite:carpeta` usa Postgres dentro de Node, para trabajar sin Supabase. |
 | `PEY_API_URL` | No | URL de pey. Por defecto `https://api.pey.mx`; la demo usa el simulador local. |
 
 > `.env.local` no se sube al repositorio. Usa `.env.example` como plantilla.
@@ -217,9 +235,9 @@ Cada petición lleva `Authorization: Bearer <token de la mesa>`. Los montos van 
 - `ordered: true` bloquea el renglón para el comensal.
 - `delivered: true` indica que ya está en la mesa.
 
-### Sin internet
+### Si pey no responde
 
-El servidor y los ESP32 están en la misma red: los pedidos siguen funcionando aunque se caiga internet. Solo falla el QR:
+Los pedidos siguen funcionando; solo falla el QR:
 
 1. `POST /api/device/payments` responde `502`.
 2. El ESP32 ofrece pagar en efectivo con `"method": "efectivo"`.
@@ -240,7 +258,7 @@ Para probar la API sin cobrar dinero real:
 npm run demo
 ```
 
-Eso levanta el POS con un pey simulado y una base desechable `demo.db`. Después importa `postman/` en Postman:
+Eso levanta el POS con un pey simulado y una base desechable en `demo-db/`, sin usar Supabase. Después importa `postman/` en Postman:
 
 - Elige el environment **Codi POS - Local**.
 - Pon la contraseña del panel en `adminPassword`.
@@ -260,7 +278,7 @@ app/
   client.tsx          Formularios, notificaciones y selector de platillos
 Libs/
   Pos.ts              Lógica de mesas, pedidos, pagos, diseño y reportes
-  Db.ts               SQLite y migraciones automáticas
+  Db.ts               Postgres (Supabase), tablas y aviso de cambios
   Codi.ts             Integración con pey / CoDi
   Auth.ts             Sesión del personal
   Photo.ts, Qr.ts     Fotos y QR
@@ -271,6 +289,7 @@ docs/
   prompt-rediseno-ui-esp32.md
 postman/              Colección y environments
 scripts/demo.mjs      Demo con pey simulado
+scripts/copiar-a-supabase.mjs  Copia los datos de pos.db a Supabase
 ```
 
 ## Scripts

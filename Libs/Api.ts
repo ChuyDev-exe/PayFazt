@@ -20,9 +20,9 @@ export async function respond(handler: () => unknown) {
 export function deviceRoute(handler: (table: Table, request: Request, context: Context) => unknown) {
   return async (request: Request, context: Context) => {
     const token = (await headers()).get("authorization")?.replace(/^Bearer /, "") ?? "";
-    return respond(() => {
-      const table = tableByToken(token);
-      markSeen(table.id);
+    return respond(async () => {
+      const table = await tableByToken(token);
+      await markSeen(table.id);
       return handler(table, request, context);
     });
   };

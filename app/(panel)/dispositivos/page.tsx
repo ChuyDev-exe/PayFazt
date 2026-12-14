@@ -21,7 +21,7 @@ import { badge, button, buttonDanger, buttonPrimary, card, eyebrow } from "../ui
 
 export const metadata = { title: "Dispositivos" };
 
-type DiningTable = ReturnType<typeof tables>[number];
+type DiningTable = Awaited<ReturnType<typeof tables>>[number];
 
 function deviceState(table: DiningTable) {
   if (table.connected) return { label: "Conectado", className: "bg-emerald-50 text-emerald-700", dot: "bg-emerald-500" };
@@ -110,10 +110,9 @@ function DeviceRow({ table }: { table: DiningTable }) {
 
 async function Devices() {
   await requireStaff();
-  const allTables = tables();
+  const [allTables, waiting] = await Promise.all([tables(), pairings()]);
   const devices = allTables.filter((table) => table.linkedAt || table.seenAt);
   const free = allTables.filter((table) => !devices.includes(table));
-  const waiting = pairings();
   const connected = devices.filter((table) => table.connected).length;
 
   const deviceList = devices.length ? (

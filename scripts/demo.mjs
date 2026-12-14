@@ -39,19 +39,23 @@ server.listen(PORT, "127.0.0.1");
 await once(server, "listening");
 
 Object.assign(process.env, {
-  POS_DB: "demo.db",
+  // Postgres dentro de Node, en una carpeta que se borra en cada arranque.
+  DATABASE_URL: "pglite:demo-db",
   PEY_API_KEY: "simulada",
   PEY_API_URL: `http://127.0.0.1:${PORT}`,
 });
-for (const file of ["demo.db", "demo.db-journal"]) rmSync(file, { force: true });
+rmSync("demo-db", { recursive: true, force: true });
 const { products, saveProduct, setStock } = await import("../Libs/Pos.ts");
-saveProduct(null, { name: "Tacos al pastor", description: "Tortilla de maíz, carne al pastor, piña, cebolla", priceCents: 2550, options: [
+const { closeDatabase } = await import("../Libs/Db.ts");
+await saveProduct(null, { name: "Tacos al pastor", description: "Tortilla de maíz, carne al pastor, piña, cebolla", priceCents: 2550, options: [
   { name: "cebolla", priceCents: 0, included: true },
   { name: "piña", priceCents: 0, included: true },
   { name: "Queso", priceCents: 1500, included: false },
 ] });
-saveProduct(null, { name: "Agua de jamaica", description: "Flor de jamaica y azúcar", priceCents: 3000, options: [] });
-saveProduct(null, { name: "Flan", description: "Huevo, leche y caramelo", priceCents: 4500, options: [] });
-setStock(products().find((p) => p.name === "Flan").id, 1);
+await saveProduct(null, { name: "Agua de jamaica", description: "Flor de jamaica y azúcar", priceCents: 3000, options: [] });
+await saveProduct(null, { name: "Flan", description: "Huevo, leche y caramelo", priceCents: 4500, options: [] });
+await setStock((await products()).find((p) => p.name === "Flan").id, 1);
+// Una carpeta de PGlite solo la puede abrir un proceso a la vez.
+await closeDatabase();
 
 spawn("next", ["dev"], { stdio: "inherit" }).on("exit", (code) => process.exit(code ?? 0));

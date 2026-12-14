@@ -5,7 +5,7 @@ import { restaurant } from "@/Libs/Pos";
 /** Nombre del restaurante configurado; se lee dentro de Suspense para no bloquear la página. */
 export async function BrandText({ compact = false }: { compact?: boolean }) {
   await connection();
-  const info = restaurant();
+  const info = await restaurant();
   if (compact)
     return (
       <span className="max-w-52 truncate text-base font-bold tracking-tight text-stone-900">

@@ -16,12 +16,12 @@ async function Ticket({ params }: PageProps<"/ticket/[id]">) {
   await requireStaff();
   let order: Order;
   try {
-    order = getOrder(Number((await params).id));
+    order = await getOrder(Number((await params).id));
   } catch (error) {
     if (error instanceof PosError) notFound();
     throw error;
   }
-  const info = restaurant();
+  const info = await restaurant();
   return (
     <article className="mx-auto flex w-full max-w-sm flex-col gap-4 rounded-2xl border border-stone-200 bg-white p-6 text-sm shadow-soft print:w-[72mm] print:max-w-none print:rounded-none print:border-0 print:p-0 print:shadow-none">
       <header className="text-center">
