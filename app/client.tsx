@@ -18,7 +18,7 @@ import { IconAlert, IconMenuBook, IconMinus, IconPlus, IconTrash } from "@/app/i
 import { button, buttonIcon, buttonPrimary, input } from "./(panel)/ui";
 import { Modal, notify } from "./components/ui";
 
-type State = { error?: string };
+type State = { error?: string; message?: string };
 
 /** Formulario que muestra el error de su acción y, si hace falta, pide confirmar. */
 export function ActionForm({
@@ -58,7 +58,7 @@ export function ActionForm({
       notify(state.error, "error");
     } else {
       if (!silent) {
-        notify(success ?? "Listo, cambios guardados", "success");
+        notify(state.message ?? success ?? "Listo, cambios guardados", "success");
         window.dispatchEvent(new Event("action-success"));
       }
     }

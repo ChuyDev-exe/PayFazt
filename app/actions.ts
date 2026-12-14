@@ -4,8 +4,9 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { endSession, requireStaff } from "@/Libs/Auth";
 import * as pos from "@/Libs/Pos";
+import { MENU_IMPORT_MAX_BYTES, MenuImportError, parseMenuCsv } from "@/Libs/MenuImport";
 
-type State = { error?: string };
+type State = { error?: string; message?: string };
 
 /** Ejecuta un cambio del personal; los errores de captura se muestran en el formulario. */
 async function staff(change: () => unknown, refresh = true): Promise<State> {
@@ -13,7 +14,7 @@ async function staff(change: () => unknown, refresh = true): Promise<State> {
   try {
     await change();
   } catch (error) {
-    if (error instanceof pos.PosError) return { error: error.message };
+    if (error instanceof pos.PosError || error instanceof MenuImportError) return { error: error.message };
     throw error;
   }
   if (refresh) revalidatePath("/", "layout");
@@ -33,6 +34,11 @@ export async function saveProduct(_: State, form: FormData) {
   const prices = values("optionPrice");
   const included = values("optionIncluded");
   const file = form.get("photo");
+  const photo = file instanceof File && file.size ? new Uint8Array(await file.arrayBuffer()) : undefined;
+  const enteredUrl = text(form, "photoUrl");
+  // Un archivo nuevo tiene prioridad. Borrar el link de una foto remota la quita;
+  // un campo vacío en una foto subida anteriormente la conserva.
+  const photoUrl = photo ? undefined : enteredUrl || (text(form, "hadPhotoUrl") ? null : undefined);
   return staff(async () =>
     pos.saveProduct(
       Number(form.get("id")) || null,
@@ -46,9 +52,24 @@ export async function saveProduct(_: State, form: FormData) {
           included: included[i] === "si",
         })),
       },
-      file instanceof File && file.size ? new Uint8Array(await file.arrayBuffer()) : undefined,
+      photo,
+      photoUrl,
     ),
   );
+}
+
+export async function importMenu(_: State, form: FormData) {
+  let count = 0;
+  const state = await staff(async () => {
+    const file = form.get("menuFile");
+    if (!(file instanceof File) || !file.size) throw new pos.PosError(422, "Elige un archivo CSV");
+    if (file.size > MENU_IMPORT_MAX_BYTES)
+      throw new pos.PosError(422, `El archivo no puede pesar más de ${MENU_IMPORT_MAX_BYTES / 1000} KB`);
+    const entries = parseMenuCsv(await file.text());
+    count = await pos.importProducts(entries);
+  });
+  if (state.error) return state;
+  return { ...state, message: `${count} ${count === 1 ? "platillo importado" : "platillos importados"}` };
 }
 
 export async function setStock(_: State, form: FormData) {

@@ -2,7 +2,8 @@ import { createHash, randomInt, randomUUID } from "node:crypto";
 import { setTimeout } from "node:timers/promises";
 import { createQr, NoConnection, paidCents } from "./Codi.ts";
 import { all, changeVersion, get, nextChange, run, runQuiet, transaction } from "./Db.ts";
-import { isDevicePhoto, PHOTO_MAX_BYTES, PHOTO_PX } from "./Photo.ts";
+import { isDevicePhoto, normalizePhotoUrl, PHOTO_MAX_BYTES, PHOTO_PX, PHOTO_URL_MAX } from "./Photo.ts";
+import { MENU_IMPORT_MAX_ROWS, type ImportedProduct } from "./MenuImport.ts";
 
 const QR_SECONDS = 600;
 // Margen para que un pago hecho justo al vencer el QR alcance a reflejarse.
@@ -83,7 +84,7 @@ export type Product = {
   stock: number | null;
   /** `false` cuando se agotó: se muestra deshabilitado. */
   available: boolean;
-  /** Ruta de la foto JPG. */
+  /** URL externa o ruta de la foto JPG guardada. */
   photo: string | null;
 };
 export type Item = {
@@ -123,26 +124,27 @@ function checkQuantity(quantity: unknown, min: number, max: number): asserts qua
 // --- Menú y mesas ---
 
 export async function products(): Promise<Product[]> {
-  return (await all<Omit<Product, "options" | "optionDetails" | "available" | "photo"> & { options: string; photoAt: number | null }>(
-    `SELECT id, name, description, price_cents AS "priceCents", options, stock, photo_at AS "photoAt"
+  return (await all<Omit<Product, "options" | "optionDetails" | "available" | "photo"> & {
+    options: string;
+    photoAt: number | null;
+    photoUrl: string | null;
+  }>(
+    `SELECT id, name, description, price_cents AS "priceCents", options, stock, photo_at AS "photoAt", photo_url AS "photoUrl"
      FROM products WHERE active = 1 ORDER BY name`,
-  )).map(({ photoAt, ...p }) => ({
+  )).map(({ photoAt, photoUrl, ...p }) => ({
     ...p,
     ...readOptions(p.options),
     available: p.stock !== 0,
-    photo: photoAt && `/api/photos/${p.id}?v=${photoAt}`,
+    photo: photoUrl ?? (photoAt ? `/api/photos/${p.id}?v=${photoAt}` : null),
   })) as Product[];
 }
 
 export const productPhoto = async (id: number) =>
   (await get<{ photo: Uint8Array<ArrayBuffer> | null }>("SELECT photo FROM products WHERE id = $1", id))?.photo;
 
-/** Crea o edita un platillo. Sin `photo` conserva la que tenía. */
-export async function saveProduct(
-  id: number | null,
-  p: Pick<Product, "name" | "description" | "priceCents"> & { options: Option[] },
-  photo?: Uint8Array,
-) {
+type ProductInput = Pick<Product, "name" | "description" | "priceCents"> & { options: Option[] };
+
+function checkProduct(p: ProductInput) {
   if (!p.name) throw new PosError(422, "Falta el nombre");
   if (!Number.isInteger(p.priceCents) || p.priceCents < 1 || p.priceCents > 10_000_000)
     throw new PosError(422, "El precio no es válido");
@@ -152,8 +154,27 @@ export async function saveProduct(
       throw new PosError(422, `El precio de ${o.name} no es válido`);
   }
   if (new Set(p.options.map(optionText)).size < p.options.length) throw new PosError(422, "Hay opciones repetidas");
+}
+
+function checkPhotoUrl(photoUrl?: string | null) {
+  if (photoUrl === undefined) return undefined;
+  const clean = photoUrl?.trim() ? normalizePhotoUrl(photoUrl.trim()) : null;
+  if (photoUrl && !clean)
+    throw new PosError(422, `La foto debe ser un link http:// o https:// válido de hasta ${PHOTO_URL_MAX} caracteres`);
+  return clean;
+}
+
+/** Crea o edita un platillo. Sin `photo` ni `photoUrl` conserva la imagen que tenía. */
+export async function saveProduct(
+  id: number | null,
+  p: ProductInput,
+  photo?: Uint8Array,
+  photoUrl?: string | null,
+) {
+  checkProduct(p);
   if (photo && !isDevicePhoto(photo))
     throw new PosError(422, `La foto debe ser JPG de ${PHOTO_PX}×${PHOTO_PX} y pesar hasta ${PHOTO_MAX_BYTES / 1000} KB`);
+  const cleanUrl = checkPhotoUrl(photoUrl);
   const values = [p.name, p.description, p.priceCents, JSON.stringify(p.options)];
   await transaction(async () => {
     if (id === null)
@@ -164,7 +185,43 @@ export async function saveProduct(
         )
       ).rows[0].id;
     else await run("UPDATE products SET name = $1, description = $2, price_cents = $3, options = $4 WHERE id = $5", ...values, id);
-    if (photo) await run("UPDATE products SET photo = $1, photo_at = $2 WHERE id = $3", Buffer.from(photo), Date.now(), id);
+    if (photo)
+      await run(
+        "UPDATE products SET photo = $1, photo_at = $2, photo_url = NULL WHERE id = $3",
+        Buffer.from(photo), Date.now(), id,
+      );
+    else if (cleanUrl !== undefined)
+      await run(
+        "UPDATE products SET photo_url = $1, photo = NULL, photo_at = NULL WHERE id = $2",
+        cleanUrl, id,
+      );
+  });
+}
+
+/** Agrega un menú completo o ninguno; nunca mezcla nombres que ya están activos. */
+export async function importProducts(entries: ImportedProduct[]) {
+  if (!entries.length) throw new PosError(422, "El archivo no tiene platillos");
+  if (entries.length > MENU_IMPORT_MAX_ROWS)
+    throw new PosError(422, `No se pueden importar más de ${MENU_IMPORT_MAX_ROWS} platillos a la vez`);
+  return transaction(async () => {
+    const existing = new Set((await all<{ name: string }>("SELECT name FROM products WHERE active = 1")).map((p) => p.name.toLocaleLowerCase("es")));
+    const imported = new Set<string>();
+    const values: unknown[] = [];
+    const rows = entries.map((entry) => {
+      const key = entry.name.toLocaleLowerCase("es");
+      if (existing.has(key)) throw new PosError(409, `${entry.name} ya existe en el menú`);
+      if (imported.has(key)) throw new PosError(409, `${entry.name} está repetido en el archivo`);
+      imported.add(key);
+      checkProduct({ ...entry, options: [] });
+      const first = values.length;
+      values.push(entry.name, entry.description, entry.priceCents, "[]", checkPhotoUrl(entry.photoUrl));
+      return `(${Array.from({ length: 5 }, (_, i) => `$${first + i + 1}`).join(", ")})`;
+    });
+    await run(
+      `INSERT INTO products (name, description, price_cents, options, photo_url) VALUES ${rows.join(", ")}`,
+      ...values,
+    );
+    return entries.length;
   });
 }
 

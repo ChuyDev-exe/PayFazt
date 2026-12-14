@@ -1,6 +1,18 @@
 // Límites para que la foto quepa en la pantalla y la memoria del ESP32.
 export const PHOTO_PX = 240;
 export const PHOTO_MAX_BYTES = 100_000;
+export const PHOTO_URL_MAX = 2048;
+
+/** Normaliza una foto remota; otros protocolos no se aceptan como imagen. */
+export function normalizePhotoUrl(value: string) {
+  if (value.length > PHOTO_URL_MAX) return null;
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:" || url.protocol === "http:" ? url.href : null;
+  } catch {
+    return null;
+  }
+}
 
 /** Solo JPG baseline de PHOTO_PX × PHOTO_PX: el ESP32 no decodifica los progresivos. */
 export function isDevicePhoto(bytes: Uint8Array) {

@@ -1,7 +1,7 @@
 import Image from "next/image";
 import { Suspense, type ReactNode } from "react";
 
-import { removeProduct, saveProduct, setStock } from "@/app/actions";
+import { importMenu, removeProduct, saveProduct, setStock } from "@/app/actions";
 import { ActionForm, OptionsInput, PhotoInput } from "@/app/client";
 import { DialogButton, MenuTabs } from "@/app/components/ui";
 import {
@@ -10,9 +10,11 @@ import {
   IconPencil,
   IconPlus,
   IconTrash,
+  IconUpload,
 } from "@/app/icons";
 import { requireStaff } from "@/Libs/Auth";
 import { products, type Product } from "@/Libs/Pos";
+import { PHOTO_URL_MAX } from "@/Libs/Photo";
 import { badge, button, buttonDanger, buttonPrimary, buttonSuccess, card, eyebrow, input } from "../ui";
 
 export const metadata = { title: "Menú" };
@@ -27,6 +29,7 @@ function Field({ label, className, children }: { label: string; className?: stri
 }
 
 function ProductForm({ product }: { product?: Product }) {
+  const photoUrl = product?.photo && /^https?:\/\//.test(product.photo) ? product.photo : "";
   return (
     <ActionForm
       action={saveProduct}
@@ -34,6 +37,7 @@ function ProductForm({ product }: { product?: Product }) {
       className="grid gap-4 sm:grid-cols-2"
     >
       <input type="hidden" name="id" value={product?.id ?? ""} />
+      <input type="hidden" name="hadPhotoUrl" value={photoUrl ? "si" : ""} />
       <Field label="Nombre" className="sm:col-span-2">
         <input className={input} name="name" maxLength={60} required defaultValue={product?.name} placeholder="Tacos al pastor" />
       </Field>
@@ -63,11 +67,61 @@ function ProductForm({ product }: { product?: Product }) {
         <legend className="mb-2 text-sm font-medium text-stone-600">Opciones del comensal</legend>
         <OptionsInput options={product?.optionDetails ?? []} />
       </fieldset>
-      <Field label={product?.photo ? "Cambiar foto" : "Foto"} className="sm:col-span-2">
+      <Field label="Foto desde un link" className="sm:col-span-2">
+        <input
+          className={input}
+          name="photoUrl"
+          type="url"
+          maxLength={PHOTO_URL_MAX}
+          defaultValue={photoUrl}
+          placeholder="https://ejemplo.com/fotos/tacos.jpg"
+        />
+        <p className="mt-1.5 text-xs text-stone-500">
+          Usa la dirección directa de una imagen JPG, PNG o WebP. Si borras el link actual, se quita la foto.
+        </p>
+      </Field>
+      <Field label={product?.photo ? "O cambiarla por un archivo" : "O subir una foto"} className="sm:col-span-2">
         <PhotoInput className={input} />
+        <p className="mt-1.5 text-xs text-stone-500">Si eliges un archivo, reemplaza al link.</p>
       </Field>
       <button className={`${buttonPrimary} justify-self-start sm:col-span-2`}>
         {product ? "Guardar cambios" : "Agregar platillo"}
+      </button>
+    </ActionForm>
+  );
+}
+
+function ImportMenuForm() {
+  return (
+    <ActionForm action={importMenu} className="flex flex-col gap-4">
+      <div className="rounded-xl border border-brand-100 bg-brand-50/60 p-4 text-sm text-stone-600">
+        <p>
+          El archivo debe tener las columnas <code className="font-semibold text-stone-800">nombre</code> y{" "}
+          <code className="font-semibold text-stone-800">precio</code>. Las columnas{" "}
+          <code className="font-semibold text-stone-800">descripcion</code> e{" "}
+          <code className="font-semibold text-stone-800">imagen</code> son opcionales.
+        </p>
+        <p className="mt-2 text-xs text-stone-500">
+          En imagen pega un link http:// o https://. Se aceptan CSV con comas o punto y coma, hasta 500 platillos y 750 KB.
+        </p>
+        <a href="/menu-ejemplo.csv" download className={`${button} mt-3 bg-white`}>
+          Descargar plantilla CSV
+        </a>
+      </div>
+      <Field label="Archivo CSV">
+        <input
+          className={`${input} cursor-pointer text-sm file:mr-3 file:cursor-pointer file:rounded-lg file:border-0 file:bg-brand-50 file:px-3 file:py-1.5 file:text-sm file:font-semibold file:text-brand-700 hover:file:bg-brand-100`}
+          name="menuFile"
+          type="file"
+          accept=".csv,text/csv"
+          required
+        />
+      </Field>
+      <p className="text-xs text-stone-500">
+        Los platillos se agregan al menú actual. Si un nombre ya existe o alguna fila tiene un error, no se importa ninguno.
+      </p>
+      <button className={`${buttonPrimary} self-start`}>
+        <IconUpload className="size-4" /> Importar platillos
       </button>
     </ActionForm>
   );
@@ -233,15 +287,27 @@ async function Menu() {
             {soldout === 1 ? "agotado" : "agotados"}
           </p>
         </div>
-        <DialogButton
-          label="Nuevo platillo"
-          title="Nuevo platillo"
-          description="Agrega un platillo con su precio, opciones y foto."
-          className={buttonPrimary}
-          icon={<IconPlus className="size-4" />}
-        >
-          <ProductForm />
-        </DialogButton>
+        <div className="flex flex-wrap gap-2">
+          <DialogButton
+            label="Importar menú"
+            title="Importar menú desde CSV"
+            description="Agrega varios platillos de una vez y usa links para sus fotos."
+            className={button}
+            icon={<IconUpload className="size-4" />}
+            size="md"
+          >
+            <ImportMenuForm />
+          </DialogButton>
+          <DialogButton
+            label="Nuevo platillo"
+            title="Nuevo platillo"
+            description="Agrega un platillo con su precio, opciones y foto."
+            className={buttonPrimary}
+            icon={<IconPlus className="size-4" />}
+          >
+            <ProductForm />
+          </DialogButton>
+        </div>
       </div>
 
       {menu.length ? (

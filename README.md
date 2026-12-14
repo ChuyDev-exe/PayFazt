@@ -47,7 +47,7 @@
 | Módulo | Para qué sirve |
 | --- | --- |
 | **Salón** | Plano visual de mesas con estados en vivo, cuentas abiertas, pagos y tickets. |
-| **Menú** | Platillos con foto, precio, opciones, inventario y filtros por disponibilidad. |
+| **Menú** | Platillos con foto local o por URL, precio, opciones, inventario, filtros e importación CSV. |
 | **Diseño** | Arrastra mesas y grupos de sillas, con zoom, imán, duplicado y atajos de teclado. |
 | **Dispositivos** | Vincula, reinicia y desvincula las pantallas ESP32 de cada mesa. |
 | **Reportes** | Ventas de hoy, propinas, ticket promedio, últimos 7 días y platillos más vendidos. |
@@ -127,6 +127,13 @@ Ten en cuenta:
 > `.env.local` no se sube al repositorio. Usa `.env.example` como plantilla.
 
 ## Cómo funciona
+
+### Menú e importación
+
+- Cada platillo puede tener una foto subida o el link directo de una imagen `http://` o `https://`.
+- **Menú → Importar menú** agrega hasta 500 platillos desde un CSV de hasta 750 KB, con comas o punto y coma. Hay una plantilla descargable en la misma ventana.
+- El encabezado debe incluir `nombre,precio`; `descripcion,imagen` son opcionales. La importación es atómica: un dato inválido o un nombre repetido impide que se agregue cualquier fila.
+- Las fotos por URL se cargan desde su sitio de origen: el link debe ser público y seguir disponible. No se descarga una copia en la base de datos.
 
 ### Salón y mesas
 

@@ -14,6 +14,7 @@ CREATE TABLE IF NOT EXISTS products (
   stock INTEGER CHECK (stock >= 0),
   photo BYTEA,
   photo_at BIGINT,
+  photo_url TEXT,
   active INTEGER NOT NULL DEFAULT 1
 );
 CREATE TABLE IF NOT EXISTS dining_tables (
@@ -108,6 +109,7 @@ CREATE TABLE IF NOT EXISTS change_counter (
   version BIGINT NOT NULL DEFAULT 0
 );
 INSERT INTO change_counter (id) VALUES (1) ON CONFLICT DO NOTHING;
+ALTER TABLE products ADD COLUMN IF NOT EXISTS photo_url TEXT;
 -- Sin políticas: la API pública de Supabase no puede leerlas. El servidor sí, porque es su dueño.
 ALTER TABLE products ENABLE ROW LEVEL SECURITY;
 ALTER TABLE dining_tables ENABLE ROW LEVEL SECURITY;

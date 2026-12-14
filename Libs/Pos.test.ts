@@ -210,6 +210,38 @@ test("foto del platillo", async () => {
   assert.equal(agua.photo, null);
 });
 
+test("foto del platillo desde un link", async () => {
+  const datos = { name: "Tostada", description: "", priceCents: 6500, options: [] };
+  for (const url of ["javascript:alert(1)", "data:image/png;base64,AAAA", "no-es-un-link", "ftp://example.com/foto.jpg"])
+    await assert.rejects(async () => await pos.saveProduct(null, datos, undefined, url), status(422));
+
+  await pos.saveProduct(null, datos, undefined, "https://example.com/tostada.jpg");
+  const tostada = async () => (await pos.products()).find((p) => p.name === "Tostada")!;
+  assert.equal((await tostada()).photo, "https://example.com/tostada.jpg");
+  await pos.saveProduct((await tostada()).id, { ...datos, priceCents: 7000 });
+  assert.equal((await tostada()).photo, "https://example.com/tostada.jpg");
+  await pos.saveProduct((await tostada()).id, datos, undefined, null);
+  assert.equal((await tostada()).photo, null);
+});
+
+test("importar menú agrega fotos externas y es atómico", async () => {
+  const before = (await pos.products()).length;
+  await assert.rejects(pos.importProducts([
+    { name: "Importado temporal", description: "", priceCents: 1000, photoUrl: null },
+    { name: "Agua", description: "", priceCents: 3000, photoUrl: null },
+  ]), status(409));
+  assert.equal((await pos.products()).length, before);
+  assert.equal((await pos.products()).some((p) => p.name === "Importado temporal"), false);
+
+  assert.equal(await pos.importProducts([
+    { name: "Importado uno", description: "Primero", priceCents: 1250, photoUrl: "https://example.com/uno.webp" },
+    { name: "Importado dos", description: "", priceCents: 2500, photoUrl: null },
+  ]), 2);
+  const menu = await pos.products();
+  assert.equal(menu.length, before + 2);
+  assert.equal(menu.find((p) => p.name === "Importado uno")!.photo, "https://example.com/uno.webp");
+});
+
 test("vincular un ESP32 con el código de su pantalla", async (t) => {
   const mesa = await newTable();
   const anterior = (await pos.tables()).at(-1)!.token;
