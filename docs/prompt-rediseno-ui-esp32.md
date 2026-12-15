@@ -180,8 +180,8 @@ Aplica el tema a todas las pantallas existentes, conservando su lógica y sus te
 - A la derecha, tarjeta con:
   - monto grande;
   - chip azul “Esperando pago…”;
-  - texto “Escanea con la app de tu banco”;
-  - botón secundario “Cancelar” con confirmación modal.
+  - texto “Escanéalo desde la sección CoDi de la app de tu banco”;
+  - botón secundario “Cancelar” con modal de tres botones: “Pagar en efectivo”, “Volver a mi cuenta” y “Seguir con el QR”.
 - Si cambia `pending.qrString`, vuelve a pedir el QR como ya está definido.
 - Cuando el pago se confirma: toast verde “¡Pago recibido!” y transición a Ticket o Cuenta según la regla existente.
 

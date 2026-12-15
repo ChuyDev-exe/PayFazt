@@ -273,7 +273,7 @@ Hay comida si el pedido es `open` o `paying` y `items` no está vacío. **Con co
 
 ### QR
 - **No generes el QR en el ESP32.** Al entrar a esta pantalla pide `GET /api/device/qr` y pinta cada carácter como un cuadro: `1` negro puro, `0` blanco puro. No uses la librería de QR ni `pending.qrString`.
-- El QR es muy denso, así que el tamaño importa: cada cuadro mide `floor(alto_de_pantalla / filas)` píxeles, siempre un número entero. En una pantalla de 480 px con 85 filas son **5 px por cuadro** y 425 px en total. Menos de 4 px no se puede escanear.
+- El QR es muy denso, así que el tamaño importa: cada cuadro mide **4 px**, siempre un número entero. Con 85 filas son 340 px en total. Con menos de 4 px puede dejar de leerse.
 - Sin suavizado, escalado, transparencia ni esquinas redondeadas. Nada encima del QR. Brillo al máximo.
 - Si cambia `pending.qrString`, es otro QR: vuelve a pedirlo.
 - Al lado: monto (`pending.amountCents`), "Escanea con la app de tu banco", "Esperando pago…" y botón **Cancelar**.
@@ -287,7 +287,9 @@ Hay comida si el pedido es `open` o `paying` y `items` no está vacío. **Con co
 | Sin `pending` y `paid` igual | "El QR venció" y volver a Cuenta |
 | Falla la red | Seguir mostrando el QR, avisar "Sin conexión" y reintentar |
 
-- **Cancelar** hace `DELETE payments` y decide con la misma tabla, pero con "QR cancelado" en lugar de "El QR venció".
+- **Cancelar** abre una ventana con **Pagar en efectivo**, **Volver a mi cuenta** y **Seguir con el QR**.
+  - **Volver a mi cuenta** hace `DELETE payments` y decide con la misma tabla, pero con "QR cancelado" en lugar de "El QR venció".
+  - **Pagar en efectivo** hace `DELETE payments`. Si la respuesta no trae un pago nuevo, repite el `POST payments` con los mismos platillos y propina, más `"method": "efectivo"`. Si la placa se reinició y ya no los recuerda, no muestra este botón.
 
 ### Efectivo
 - Monto grande (`pending.amountCents`), "Un mesero vendrá a cobrarte", "Esperando confirmación…" y botón **Cancelar**.

@@ -66,10 +66,13 @@ Campos útiles del pedido:
 4. **Pago.**
    - Arriba, grande: **"Orden #<id>"**.
    - Debajo, la lista de lo que se paga y el monto `pending.amountCents`.
-   - Con QR: pinta el QR.
+   - Con QR: pinta el QR a 4 px por cuadro (unos 340 px).
    - Al celular: "Abre la app de tu banco: te llegó el cobro de $X".
    - En caja: "Pasa a caja a pagar $X con tu número de orden".
-   - Botón **"Cancelar"**, que llama `DELETE /api/device/payments` y vuelve al carrito.
+   - Botón **"Cancelar"**: con QR o cobro al celular abre una ventana con **Pagar en efectivo**, **Volver a mi pedido** y **Seguir con el QR**.
+     - **Volver a mi pedido** llama `DELETE /api/device/payments` y vuelve al carrito.
+     - **Pagar en efectivo** llama `DELETE /api/device/payments`. Si la respuesta no trae un pago nuevo, llama `POST /api/device/payments` con `{"phone", "method": "efectivo"}`.
+     - En caja, Cancelar solo hace el `DELETE` y vuelve al carrito.
    - El long-poll avisa cuando se paga.
 5. **Confirmación** (`preparing` o `ready`).
    - Muy grande: **"Orden #<id>"**.
