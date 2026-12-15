@@ -11,6 +11,13 @@ export function CreateTableForm() {
         <span className="mb-1.5 block text-sm font-medium text-stone-600">Nombre de la mesa</span>
         <input className={input} name="name" placeholder="Mesa 1" maxLength={25} required />
       </label>
+      <label>
+        <span className="mb-1.5 block text-sm font-medium text-stone-600">Tipo</span>
+        <select className={input} name="kind" defaultValue="mesa">
+          <option value="mesa">Mesa del salón</option>
+          <option value="llevar">Pantalla para llevar</option>
+        </select>
+      </label>
       <div className="grid grid-cols-2 gap-3">
         <label>
           <span className="mb-1.5 block text-sm font-medium text-stone-600">Personas</span>
@@ -25,7 +32,8 @@ export function CreateTableForm() {
         </label>
       </div>
       <p className="rounded-xl bg-stone-50 px-3 py-2 text-xs text-stone-500">
-        Después puedes moverla y cambiar su tamaño en el diseñador del salón.
+        Después puedes moverla y cambiar su tamaño en el diseñador del salón. La pantalla para llevar no sale en
+        el plano: cada cliente hace y paga ahí su propio pedido.
       </p>
       <button className={`${buttonPrimary} self-start`}>
         <IconPlus className="size-4" /> Crear mesa

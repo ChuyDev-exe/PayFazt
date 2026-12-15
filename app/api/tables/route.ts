@@ -8,5 +8,5 @@ export const POST = staffRoute(async (request) => {
   return createTable(String(body?.name ?? "").trim(), {
     seats: Number.isFinite(Number(body?.seats)) ? Number(body.seats) : undefined,
     shape: body?.shape === "square" ? ("square" as TableShape) : undefined,
-  });
+  }, body?.kind === "llevar" ? "llevar" : "mesa");
 });

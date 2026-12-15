@@ -3,11 +3,14 @@ import { isStaff, SESSION_COOKIE } from "./Libs/Auth";
 
 export function proxy(request: NextRequest) {
   // Solo lecturas: desviar un formulario rompe su respuesta, y cada acción ya valida la sesión.
-  if (request.method === "GET" && !isStaff(request.cookies.get(SESSION_COOKIE)?.value))
-    return NextResponse.redirect(new URL("/login", request.url), 303);
+  if (request.method !== "GET" || isStaff(request.cookies.get(SESSION_COOKIE)?.value)) return;
+  // Quien no ha iniciado sesión ve en la raíz la presentación de EatFast.
+  if (request.nextUrl.pathname === "/") return NextResponse.rewrite(new URL("/conoce", request.url));
+  return NextResponse.redirect(new URL("/login", request.url), 303);
 }
 
 export const config = {
   // Cada ruta de /api valida su propio acceso (Libs/Api.ts).
-  matcher: "/((?!login$|api/|_next/static|_next/image|favicon.ico).*)",
+  // Públicos: /pedido/<liga> (el cliente para llevar sigue su pedido), la presentación y sus imágenes.
+  matcher: "/((?!login$|conoce$|pedido/|landing/|api/|_next/static|_next/image|favicon.ico).*)",
 };

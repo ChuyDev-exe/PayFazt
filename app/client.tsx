@@ -419,3 +419,13 @@ export function PrintButton() {
     </button>
   );
 }
+
+/** Página pública sin sesión: vuelve a cargar los datos cada `seconds` mientras está a la vista. */
+export function Poll({ seconds }: { seconds: number }) {
+  const router = useRouter();
+  useEffect(() => {
+    const timer = setInterval(() => document.hidden || router.refresh(), seconds * 1000);
+    return () => clearInterval(timer);
+  }, [router, seconds]);
+  return null;
+}

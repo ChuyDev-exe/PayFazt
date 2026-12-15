@@ -39,6 +39,8 @@ function readOptions(json: string) {
 }
 
 export type TableShape = "round" | "square";
+/** Mesa con su pantalla, o pantalla para llevar: ahí cada cliente hace y paga su propio pedido. */
+export type TableKind = "mesa" | "llevar";
 
 export type Table = {
   id: number;
@@ -51,6 +53,7 @@ export type Table = {
   h: number;
   shape: TableShape;
   seats: number;
+  kind: TableKind;
 };
 
 /** Lo que se puede cambiar de una mesa en el diseñador. */
@@ -271,7 +274,7 @@ export async function removeProduct(id: number) {
 
 export const tables = async () =>
   (await all<TableRow>(
-    `SELECT id, name, token, x, y, w, h, shape, seats,
+    `SELECT id, name, token, x, y, w, h, shape, seats, kind,
             linked_at AS "linkedAt", seen_at AS "seenAt", restart
      FROM dining_tables ORDER BY id`,
   )).map((t): TableWithStatus => ({ ...t, connected: t.seenAt !== null && t.seenAt > Date.now() - CONNECTED_MS }));
@@ -340,14 +343,14 @@ async function nextSpot() {
 
 const defaultDesign = async (): Promise<TableDesign> => ({ ...(await nextSpot()), w: 104, h: 104, shape: "round", seats: 4 });
 
-export async function createTable(name: string, design: Partial<TableDesign> = {}) {
+export async function createTable(name: string, design: Partial<TableDesign> = {}, kind: TableKind = "mesa") {
   if (!name) throw new PosError(422, "Falta el nombre");
   const token = randomUUID();
   const d = cleanDesign(design, await defaultDesign());
   const added = await run(
-    `INSERT INTO dining_tables (name, token, x, y, w, h, shape, seats)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8) ON CONFLICT DO NOTHING`,
-    name, token, d.x, d.y, d.w, d.h, d.shape, d.seats,
+    `INSERT INTO dining_tables (name, token, x, y, w, h, shape, seats, kind)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) ON CONFLICT DO NOTHING`,
+    name, token, d.x, d.y, d.w, d.h, d.shape, d.seats, kind === "llevar" ? "llevar" : "mesa",
   );
   if (!added.changes) throw new PosError(409, "Ya existe una mesa con ese nombre");
   return tableByToken(token);
@@ -465,7 +468,7 @@ export type Restaurant = {
 };
 
 const defaultRestaurant: Restaurant = {
-  name: "Codi POS",
+  name: "EatFast",
   address: "",
   phone: "",
   rfc: "",
@@ -511,7 +514,7 @@ export async function saveRestaurant(input: {
 
 export async function tableByToken(token: string): Promise<Table> {
   const table = await get<Table>(
-    "SELECT id, name, token, x, y, w, h, shape, seats FROM dining_tables WHERE token = $1",
+    "SELECT id, name, token, x, y, w, h, shape, seats, kind FROM dining_tables WHERE token = $1",
     token,
   );
   if (!table) throw new PosError(401, "Dispositivo no autorizado");
@@ -573,21 +576,24 @@ const unpaidCents = (items: Item[]) => items.reduce((sum, i) => sum + i.priceCen
 export async function getOrder(id: number) {
   const row = await get<{
     tableId: number; table: string; paidAt: number | null; cancelled: number; discountPercent: number; fixedDiscount: number;
+    takeout: number; readyAt: number | null; track: string | null;
   }>(
     `SELECT t.id AS "tableId", t.name AS "table", o.paid_at AS "paidAt", o.cancelled,
-       o.discount_percent AS "discountPercent", o.discount_cents AS "fixedDiscount"
+       o.discount_percent AS "discountPercent", o.discount_cents AS "fixedDiscount",
+       o.takeout, o.ready_at AS "readyAt", o.track
      FROM orders o JOIN dining_tables t ON t.id = o.table_id WHERE o.id = $1`,
     id,
   );
   if (!row) throw new PosError(404, "El pedido no existe");
-  const { cancelled, fixedDiscount, ...order } = row;
+  const { cancelled, fixedDiscount, takeout, readyAt, ...order } = row;
   const items: Item[] = (await all<Omit<Item, "options" | "optionDetails"> & { options: string }>(
     `SELECT i.id, i.product_id AS "productId", i.name, i.price_cents AS "priceCents", i.options, i.quantity, i.ordered, i.delivered,
        GREATEST(0, i.quantity - COALESCE((SELECT SUM(pi.quantity) FROM payment_items pi
          JOIN payments p ON p.id = pi.payment_id WHERE pi.item_id = i.id AND p.status <> 'void'), 0)) AS unpaid
      FROM order_items i WHERE i.order_id = $1 AND i.quantity > 0 ORDER BY i.id`,
     id,
-  )).map((i) => ({ ...i, ...readOptions(i.options), ordered: !!i.ordered, delivered: !!i.delivered }));
+  // Para llevar no se toca Ordenar: pagarlo es ordenarlo.
+  )).map((i) => ({ ...i, ...readOptions(i.options), ordered: takeout ? !i.unpaid : !!i.ordered, delivered: !!i.delivered }));
   const payments = await all<Payment>(
     `SELECT id, method, status, base_cents AS "baseCents", tip_cents AS "tipCents", discount_cents AS "discountCents",
        created_at AS "createdAt", qr_string AS "qrString", phone
@@ -613,10 +619,21 @@ export async function getOrder(id: number) {
   const discountCents = granted + discountLeftCents;
   const totalCents = cancelled ? 0 : subtotalCents - discountCents;
   const paidCents = paid.reduce((sum, p) => sum + p.baseCents, 0);
+  // Listo, salvo que haya pagado algo más después de que la cocina lo marcó.
+  const ready = !!readyAt && paid.every((p) => p.createdAt < readyAt);
+  const takeoutStatus = charging.length
+    ? "paying"
+    : paid.length && !items.some((i) => i.unpaid) ? (ready ? "ready" : "preparing") : "open";
   return {
     id,
     ...order,
-    status: cancelled ? "cancelled" : order.paidAt ? "paid" : payments.length ? "paying" : "open",
+    /** Para llevar: open (eligiendo) → paying → preparing → ready → delivered. */
+    status: cancelled
+      ? "cancelled"
+      : order.paidAt ? (takeout ? "delivered" : "paid") : takeout ? takeoutStatus : payments.length ? "paying" : "open",
+    takeout: !!takeout,
+    /** Para llevar: la cocina ya lo terminó. */
+    ready,
     items,
     paid,
     subtotalCents,
@@ -663,10 +680,14 @@ export const closedOrders = async () =>
      ORDER BY paid_at DESC LIMIT 20`,
   )).map((o) => getOrder(o.id)));
 
+// Los pedidos de una mesa; en la pantalla para llevar, solo el de quien la usa ahora.
+const ORDER_OF_TABLE = "(o.id = t.current_order OR (t.kind = 'mesa' AND o.table_id = t.id))";
+
 /** Último pedido de la mesa, aunque ya esté pagado. Uno cancelado es como si no existiera. */
 export async function lastOrder(tableId: number) {
   const order = await get<{ id: number; cancelled: number }>(
-    "SELECT id, cancelled FROM orders WHERE table_id = $1 ORDER BY id DESC LIMIT 1",
+    `SELECT o.id, o.cancelled FROM dining_tables t JOIN orders o ON ${ORDER_OF_TABLE}
+     WHERE t.id = $1 ORDER BY o.id DESC LIMIT 1`,
     tableId,
   );
   return order && !order.cancelled ? getOrder(order.id) : null;
@@ -697,16 +718,38 @@ export async function watchOrder(token: string, known: string | null, signal: Ab
   }
 }
 
+const openOrderId = async (tableId: number) =>
+  (await get<{ id: number }>(
+    `SELECT o.id FROM dining_tables t JOIN orders o ON ${ORDER_OF_TABLE} WHERE t.id = $1 AND o.paid_at IS NULL`,
+    tableId,
+  ))?.id;
+
 async function openOrder(tableId: number) {
-  const order = await get<{ id: number }>("SELECT id FROM orders WHERE table_id = $1 AND paid_at IS NULL", tableId);
-  if (!order) throw new PosError(409, "La mesa no tiene un pedido abierto");
-  return getOrder(order.id);
+  const id = await openOrderId(tableId);
+  if (!id) throw new PosError(409, "La mesa no tiene un pedido abierto");
+  return getOrder(id);
+}
+
+/** Abre la cuenta de la mesa si no tiene. En la pantalla para llevar, el cliente que llega empieza un pedido nuevo. */
+async function ensureOrder(tableId: number) {
+  const station = await get<{ kind: TableKind }>("SELECT kind FROM dining_tables WHERE id = $1", tableId);
+  if (station?.kind !== "llevar") {
+    await run("INSERT INTO orders (table_id) VALUES ($1) ON CONFLICT DO NOTHING", tableId);
+    return;
+  }
+  if (await openOrderId(tableId)) return;
+  const { rows } = await run<{ id: number }>(
+    "INSERT INTO orders (table_id, takeout, track) VALUES ($1, 1, $2) RETURNING id",
+    tableId,
+    randomUUID(),
+  );
+  await run("UPDATE dining_tables SET current_order = $1 WHERE id = $2", rows[0].id, tableId);
 }
 
 /** Llegó alguien a la mesa: su pedido abierto es lo que despierta la pantalla. */
 export async function assignTable(tableId: number) {
   if (!(await tables()).some((t) => t.id === tableId)) throw new PosError(404, "La mesa no existe");
-  await run("INSERT INTO orders (table_id) VALUES ($1) ON CONFLICT DO NOTHING", tableId);
+  await ensureOrder(tableId);
   return openOrder(tableId);
 }
 
@@ -734,7 +777,9 @@ async function editableOrder(tableId: number, staff: boolean) {
   const order = await openOrder(tableId);
   if (staff) {
     if (order.pending) throw new PosError(409, "Primero cancela el cobro que está en la pantalla");
-  } else if (order.status !== "open") throw new PosError(409, "La cuenta ya se está pagando");
+  // Para llevar se puede agregar más mientras lo preparan; el extra se paga aparte.
+  } else if (order.takeout ? order.charges.length : order.status !== "open")
+    throw new PosError(409, "La cuenta ya se está pagando");
   return order;
 }
 
@@ -753,7 +798,7 @@ export async function addItem(tableId: number, productId: number, quantity: unkn
     const chosen = await chosenOptions(productId, options);
     const json = JSON.stringify(chosen);
     const priceCents = product.priceCents + extrasCents(chosen);
-    await run("INSERT INTO orders (table_id) VALUES ($1) ON CONFLICT DO NOTHING", tableId);
+    await ensureOrder(tableId);
     const order = await editableOrder(tableId, staff);
     await takeStock(productId, product.name, quantity);
     const same = order.items.find(
@@ -864,7 +909,8 @@ export async function cancelOrder(orderId: number) {
 /** Qué cubriría un pago: la selección del comensal o, sin ella, todo lo que falta. Con `several`, aunque haya otros cobros en curso. */
 function quote(order: Order, selection?: unknown, several = false) {
   if (order.pending && !several) throw new PosError(409, "Ya hay un QR esperando pago");
-  if (order.items.some((i) => !i.ordered)) throw new PosError(409, "Hay platillos sin ordenar. Ordénalos o quítalos");
+  if (!order.takeout && order.items.some((i) => !i.ordered))
+    throw new PosError(409, "Hay platillos sin ordenar. Ordénalos o quítalos");
   const lines = new Map<number, number>();
   if (selection === undefined) {
     for (const item of order.items) if (item.unpaid) lines.set(item.id, item.unpaid);
@@ -907,26 +953,29 @@ function checkCharge(baseCents: number) {
 }
 
 /**
- * Deja en curso el cobro de lo elegido: con QR de CoDi, con CoDi mandado al celular (`phone`)
- * o en efectivo, que confirma el personal.
+ * Deja en curso el cobro de lo elegido: con QR de CoDi, con CoDi mandado al celular (`push`)
+ * o en efectivo, que confirma el personal. Para llevar, `phone` es obligatorio: identifica el pedido.
  */
 async function charge(
-  tableId: number, tipPercent: unknown, selection: unknown, method: "codi" | "efectivo", several: boolean, phone?: string,
+  tableId: number, tipPercent: unknown, selection: unknown, method: "codi" | "efectivo", several: boolean,
+  phone?: string, push = phone !== undefined,
 ) {
   checkQuantity(tipPercent, 0, 100);
   if (phone !== undefined && !/^[0-9]{10}$/.test(phone)) throw new PosError(422, "El celular debe tener 10 dígitos");
   const order = await openOrder(tableId);
+  if (order.takeout && !phone) throw new PosError(422, "Escribe tu celular de 10 dígitos para identificar tu pedido");
   const { baseCents } = quote(order, selection, several);
   checkCharge(baseCents);
   const tipCents = tip(baseCents, tipPercent);
-  const codi = { amountCents: baseCents + tipCents, concept: `${order.table} cuenta ${order.id}`, numRef: order.id, seconds: QR_SECONDS };
+  const concept = order.takeout ? `Orden ${order.id} para llevar` : `${order.table} cuenta ${order.id}`;
+  const codi = { amountCents: baseCents + tipCents, concept, numRef: order.id, seconds: QR_SECONDS };
   const sent = method === "efectivo" ? null : await (
-    phone
+    push && phone
       ? sendPush({ ...codi, phone }).then((pn) => ({ id: pn.transactionId, qrString: null }))
       : createQr(codi)
   ).catch((error) => {
     console.error(error);
-    const what = phone ? "mandar el cobro al celular" : "generar el QR";
+    const what = push ? "mandar el cobro al celular" : "generar el QR";
     // El motivo ayuda al personal a corregirlo; no trae la llave.
     const reason = error instanceof NoConnection ? `No hay internet para ${what}` : `No se pudo ${what} (${error.message})`;
     throw new PosError(502, `${reason}. Puedes pagar en efectivo`);
@@ -937,19 +986,20 @@ async function charge(
     if (now.baseCents !== baseCents) throw new PosError(409, "La cuenta cambió, intenta de nuevo");
     await insertPayment(order.id, now.lines, {
       method, status: "pending", baseCents, tipCents, discountCents: now.discountCents,
-      codiId: sent?.id ?? null, qrString: sent?.qrString ?? null, phone: phone?.slice(-4),
+      codiId: sent?.id ?? null, qrString: sent?.qrString ?? null, phone: push ? phone?.slice(-4) : null,
     });
+    if (order.takeout) await run("UPDATE orders SET phone = $1 WHERE id = $2", phone!.slice(-4), order.id);
     return getOrder(order.id);
   });
 }
 
-/** Genera el QR de toda la cuenta o, con `selection`, el de un comensal. */
-export const createPayment = (tableId: number, tipPercent: unknown, selection?: unknown) =>
-  charge(tableId, tipPercent, selection, "codi", false);
+/** Genera el QR de toda la cuenta o, con `selection`, el de un comensal. Con `push`, el cobro llega al celular. */
+export const createPayment = (tableId: number, tipPercent: unknown, selection?: unknown, phone?: string, push = false) =>
+  charge(tableId, tipPercent, selection, "codi", false, phone, push);
 
 /** Deja la cuenta esperando a que el personal reciba el efectivo. Con `selection`, la de un comensal. */
-export const requestCash = (tableId: number, tipPercent: unknown, selection?: unknown) =>
-  charge(tableId, tipPercent, selection, "efectivo", false);
+export const requestCash = (tableId: number, tipPercent: unknown, selection?: unknown, phone?: string) =>
+  charge(tableId, tipPercent, selection, "efectivo", false, phone, false);
 
 /** El personal cobra a un comensal desde el panel; puede haber varios cobros a la vez. Con `phone`, CoDi llega a su celular. */
 export async function chargeShare(
@@ -1021,7 +1071,7 @@ export async function confirmCash(paymentId: number) {
 async function closeIfPaid(orderId: number) {
   const order = await getOrder(orderId);
   if (!order.pending && order.items.length && order.items.every((i) => !i.unpaid))
-    await run("UPDATE orders SET paid_at = $1 WHERE id = $2 AND paid_at IS NULL", Date.now(), orderId);
+    await run("UPDATE orders SET paid_at = $1 WHERE id = $2 AND paid_at IS NULL AND takeout = 0", Date.now(), orderId);
 }
 
 const checking = new Map<number, Promise<void>>();
@@ -1101,6 +1151,83 @@ export async function payAtCounter(orderId: number) {
       method: "caja", status: "paid", baseCents, tipCents: 0, discountCents, codiId: null, qrString: null,
     });
     await closeIfPaid(orderId);
+    return getOrder(orderId);
+  });
+}
+
+// --- Para llevar ---
+
+/** Lo ve quien tenga la liga: el cliente sigue su pedido desde su celular. */
+export async function trackedOrder(track: string) {
+  const order = await get<{ id: number }>("SELECT id FROM orders WHERE track = $1", track);
+  return order ? getOrder(order.id) : null;
+}
+
+/** El cliente terminó en la pantalla para llevar: lo que no pagó se quita y la pantalla queda para el siguiente. */
+export async function leaveTakeout(tableId: number) {
+  return transaction(async () => {
+    const station = await get<{ current: number | null }>(
+      "SELECT current_order AS current FROM dining_tables WHERE id = $1 AND kind = 'llevar'",
+      tableId,
+    );
+    if (!station) throw new PosError(409, "Esta pantalla no es para llevar");
+    const order = station.current && (await getOrder(station.current));
+    // Un cobro en curso todavía se puede pagar desde el celular: ese pedido se queda como está.
+    if (order && !order.paidAt && !order.charges.length) {
+      for (const item of order.items) {
+        if (!item.unpaid) continue;
+        await takeStock(item.productId, item.name, -item.unpaid);
+        await run("UPDATE order_items SET quantity = quantity - $1 WHERE id = $2", item.unpaid, item.id);
+      }
+      if (!order.paid.length) await run("UPDATE orders SET paid_at = $1, cancelled = 1 WHERE id = $2", Date.now(), order.id);
+    }
+    await run("UPDATE dining_tables SET current_order = NULL WHERE id = $1", tableId);
+    return null;
+  });
+}
+
+/** "Agregar a mi pedido": con su número de orden y su celular, el cliente vuelve a abrirlo para pedir más. */
+export async function resumeTakeout(tableId: number, number: unknown, phone: unknown) {
+  const digits = String(phone ?? "").replace(/\D/g, "");
+  const order =
+    Number.isInteger(number) && digits.length >= 4
+      ? await get<{ id: number }>(
+          "SELECT id FROM orders WHERE id = $1 AND takeout = 1 AND paid_at IS NULL AND phone = $2",
+          number,
+          digits.slice(-4),
+        )
+      : undefined;
+  if (!order) throw new PosError(404, "No encontramos un pedido en curso con ese número y celular");
+  await leaveTakeout(tableId);
+  await run("UPDATE dining_tables SET current_order = $1 WHERE id = $2", order.id, tableId);
+  // Pudo pagar desde su celular mientras no estaba en la pantalla.
+  await syncPayments(order.id, 0);
+  return getOrder(order.id);
+}
+
+async function takeoutOrder(orderId: number) {
+  const order = await getOrder(orderId);
+  if (!order.takeout) throw new PosError(409, "Ese pedido no es para llevar");
+  if (order.paidAt) throw new PosError(409, "Ese pedido ya se cerró");
+  return order;
+}
+
+/** La cocina lo terminó: el cliente ve "Listo para recoger". */
+export async function markReady(orderId: number) {
+  const order = await takeoutOrder(orderId);
+  if (!order.paid.length) throw new PosError(409, "Ese pedido todavía no se paga");
+  await run("UPDATE orders SET ready_at = $1 WHERE id = $2", Date.now(), orderId);
+  return getOrder(orderId);
+}
+
+/** El cliente lo recogió: el pedido se cierra. */
+export async function pickUp(orderId: number) {
+  await syncPayments(orderId, 0);
+  return transaction(async () => {
+    const order = await takeoutOrder(orderId);
+    if (!order.items.length || order.charges.length || order.items.some((i) => i.unpaid))
+      throw new PosError(409, "Falta pagar parte del pedido. Espera el pago o cóbralo en caja");
+    await run("UPDATE orders SET paid_at = $1 WHERE id = $2", Date.now(), orderId);
     return getOrder(orderId);
   });
 }

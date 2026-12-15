@@ -88,7 +88,8 @@ export async function removeProduct(_: State, form: FormData) {
 export async function createTable(_: State, form: FormData) {
   const seats = Number(form.get("seats"));
   const shape = form.get("shape") === "square" ? "square" : "round";
-  return staff(() => pos.createTable(text(form, "name"), { seats: seats || undefined, shape }));
+  const kind = form.get("kind") === "llevar" ? "llevar" : "mesa";
+  return staff(() => pos.createTable(text(form, "name"), { seats: seats || undefined, shape }, kind));
 }
 
 /** El diseñador guarda todos los lugares juntos, sin recargar la página. */
@@ -218,6 +219,14 @@ export async function confirmCash(_: State, form: FormData) {
 
 export async function cancelCharge(_: State, form: FormData) {
   return staff(() => pos.cancelPayment(Number(form.get("tableId"))));
+}
+
+export async function markReady(_: State, form: FormData) {
+  return staff(() => pos.markReady(Number(form.get("id"))));
+}
+
+export async function pickUp(_: State, form: FormData) {
+  return staff(() => pos.pickUp(Number(form.get("id"))));
 }
 
 export async function placeOrder(_: State, form: FormData) {

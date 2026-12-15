@@ -13,7 +13,7 @@ async function Design() {
   await requireStaff();
   const [open, allTables, groups] = await Promise.all([openOrders(), tables(), chairGroups()]);
   const occupied = new Set(open.map((order) => order.tableId));
-  const list: DesignTable[] = allTables.map((table) => ({
+  const list: DesignTable[] = allTables.filter((table) => table.kind === "mesa").map((table) => ({
     id: table.id,
     name: table.name,
     x: table.x,

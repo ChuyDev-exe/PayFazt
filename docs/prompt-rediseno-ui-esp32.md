@@ -1,10 +1,10 @@
-# Tarea: rediseñar la interfaz del ESP32 con el estilo del panel web de Codi POS
+# Tarea: rediseñar la interfaz del ESP32 con el estilo del panel web de EatFast
 
 ## Contexto
 
 Este repositorio ya tiene el documento funcional `docs/prompt-esp32.md`. **Léelo completo antes de escribir código**: ahí están la API, las reglas de pago, el flujo de pantallas, el manejo de red, el QR y las restricciones de hardware.
 
-Esta tarea es **solo de diseño visual**. No cambies rutas, JSON, reglas de negocio, generación del QR, manejo de red, configuración ni el estado de las pantallas. La interfaz debe verse como el panel web de Codi POS, pero adaptada a una pantalla táctil de **800×480 en un ESP32-S3** (si el proyecto usa otra resolución, adapta el diseño sin romper proporciones ni áreas táctiles).
+Esta tarea es **solo de diseño visual**. No cambies rutas, JSON, reglas de negocio, generación del QR, manejo de red, configuración ni el estado de las pantallas. La interfaz debe verse como el panel web de EatFast, pero adaptada a una pantalla táctil de **800×480 en un ESP32-S3** (si el proyecto usa otra resolución, adapta el diseño sin romper proporciones ni áreas táctiles).
 
 Antes de implementar, dime en pocas líneas:
 
@@ -96,7 +96,7 @@ Crea un módulo de tema y otro de widgets para que todas las pantallas compartan
 - Si el flujo actual ya tiene secciones, usa un contenedor de pestañas tipo pastilla: fondo blanco, borde suave, segmento activo naranja con texto blanco.
 - No inventes categorías ni pantallas nuevas. Si el menú no tiene categorías en la API, no agregues tabs de categorías.
 - La barra superior es fija:
-  - izquierda: icono de chef en cuadro naranja, “Codi POS”, nombre de la mesa;
+  - izquierda: icono de chef en cuadro naranja, “EatFast”, nombre de la mesa;
   - derecha: chip de conexión (`En línea` verde / `Sin conexión` rojo) y acceso al pedido o cuenta.
 - El resto de la pantalla respeta la estructura funcional de `docs/prompt-esp32.md`.
 

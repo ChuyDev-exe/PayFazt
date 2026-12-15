@@ -203,7 +203,9 @@ async function Settings() {
         </span>
         <div>
           <p className="text-xs font-medium uppercase tracking-wide text-stone-400">Mesas</p>
-          <p className="text-lg font-bold tabular-nums text-stone-900">{allTables.length}</p>
+          <p className="text-lg font-bold tabular-nums text-stone-900">
+            {allTables.filter((table) => table.kind === "mesa").length}
+          </p>
         </div>
       </div>
       <div className={`${card} flex items-center gap-3`}>
@@ -240,7 +242,7 @@ async function Settings() {
       <section className={`${card} sm:col-span-2 xl:col-span-4`}>
         <h2 className="text-lg font-semibold tracking-tight text-stone-900">Sistema</h2>
         <p className="mt-1 text-sm text-stone-500">
-          Codi POS para restaurantes. Los datos se guardan en SQLite y la información del
+          EatFast para restaurantes. Los datos se guardan en Postgres (Supabase) y la información del
           restaurante se comparte con el panel y los tickets.
         </p>
         <div className="mt-4 flex flex-wrap gap-2">

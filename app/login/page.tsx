@@ -25,7 +25,7 @@ export default function Login({ searchParams }: PageProps<"/login">) {
             <IconChef className="size-6" />
           </span>
           <div>
-            <p className="text-lg font-bold tracking-tight">Codi POS</p>
+            <p className="text-lg font-bold tracking-tight">EatFast</p>
             <p className="text-xs text-white/60">Restaurante</p>
           </div>
         </div>
@@ -54,7 +54,7 @@ export default function Login({ searchParams }: PageProps<"/login">) {
           </ul>
         </div>
 
-        <p className="relative text-xs text-white/40">Codi POS · Hecho para tu restaurante</p>
+        <p className="relative text-xs text-white/40">EatFast · Hecho para tu restaurante</p>
       </section>
 
       <section className="flex items-center justify-center px-4 py-12 sm:px-8">
@@ -64,7 +64,7 @@ export default function Login({ searchParams }: PageProps<"/login">) {
               <IconChef className="size-6" />
             </span>
             <div>
-              <p className="text-lg font-bold tracking-tight text-stone-900">Codi POS</p>
+              <p className="text-lg font-bold tracking-tight text-stone-900">EatFast</p>
               <p className="text-xs text-stone-500">Restaurante</p>
             </div>
           </div>

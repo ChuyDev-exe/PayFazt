@@ -773,3 +773,60 @@ test("información del restaurante y reporte de ventas", async () => {
   assert.ok(reporte.today.totalCents >= 0);
   assert.ok(Array.isArray(reporte.topProducts));
 });
+
+test("pantalla para llevar: paga, la cocina prepara, agrega más y lo recoge", async () => {
+  const station = (await pos.createTable("Para llevar", {}, "llevar")).id;
+  const cel = "5512345678";
+  assert.equal(await pos.lastOrder(station), null);
+
+  // Sin celular no se cobra; el pedido no se ordena: se paga.
+  let order = await pos.addItem(station, taco.id, 2);
+  assert.equal(order.takeout, true);
+  assert.ok(order.track);
+  await assert.rejects(pos.createPayment(station, 0), status(422));
+  order = await pos.createPayment(station, 0, undefined, cel, true);
+  assert.equal(order.status, "paying");
+  assert.equal(qrs.at(-1), 51);
+  paid.add(`qr${qrs.length}`);
+  await pos.syncPayments(order.id, 0);
+  order = await pos.getOrder(order.id);
+  assert.equal(order.status, "preparing");
+  assert.equal(order.paidAt, null);
+  assert.ok(order.items.every((i) => i.ordered));
+
+  // Mientras lo preparan agrega un agua: solo se cobra el extra y lo pagado ya no se cambia.
+  order = await pos.addItem(station, agua.id);
+  assert.equal(order.status, "open");
+  await assert.rejects(pos.updateItem(station, order.items[0].id, 1, undefined), status(409));
+  order = await pos.createPayment(station, 0, undefined, cel);
+  assert.equal(order.pending!.amountCents, 3000);
+  assert.ok(order.pending!.qrString);
+  await assert.rejects(pos.pickUp(order.id), status(409));
+  paid.add(`qr${qrs.length}`);
+  await pos.syncPayments(order.id, 0);
+
+  // Termina en la pantalla; el siguiente cliente empieza otro pedido y lo abandona.
+  await pos.leaveTakeout(station);
+  assert.equal(await pos.lastOrder(station), null);
+  const other = await pos.addItem(station, taco.id);
+  assert.notEqual(other.id, order.id);
+  await pos.leaveTakeout(station);
+  assert.equal((await pos.getOrder(other.id)).status, "cancelled");
+
+  // Vuelve con su número y celular, agrega algo y se arrepiente: lo pagado se queda.
+  await assert.rejects(pos.resumeTakeout(station, order.id, "0000"), status(404));
+  assert.equal((await pos.resumeTakeout(station, order.id, cel)).id, order.id);
+  await pos.addItem(station, taco.id);
+  await pos.leaveTakeout(station);
+  order = await pos.getOrder(order.id);
+  assert.deepEqual(order.items.map((i) => i.quantity), [2, 1]);
+
+  order = await pos.markReady(order.id);
+  assert.equal(order.status, "ready");
+  assert.equal((await pos.trackedOrder(order.track!))!.id, order.id);
+  order = await pos.pickUp(order.id);
+  assert.equal(order.status, "delivered");
+  // La mesa normal no cambia: una cuenta abierta por mesa.
+  const mesa = await newTable();
+  assert.equal((await pos.addItem(mesa, taco.id)).id, (await pos.addItem(mesa, agua.id)).id);
+});

@@ -148,12 +148,16 @@ async function Devices() {
           <div className="mr-auto min-w-0">
             <p className="font-semibold text-stone-900">{table.name}</p>
             <p className="text-xs text-stone-500">
-              {table.seats} personas · {table.shape === "round" ? "Redonda" : "Cuadrada"}
+              {table.kind === "llevar"
+                ? "Pantalla para llevar"
+                : `${table.seats} personas · ${table.shape === "round" ? "Redonda" : "Cuadrada"}`}
             </p>
           </div>
-          <Link className={button} href={`/mesa/${table.id}`}>
-            Editar cuenta
-          </Link>
+          {table.kind === "mesa" && (
+            <Link className={button} href={`/mesa/${table.id}`}>
+              Editar cuenta
+            </Link>
+          )}
         </li>
       ))}
     </ul>

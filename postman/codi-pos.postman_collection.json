@@ -1,8 +1,8 @@
 {
   "info": {
-    "name": "Codi POS",
+    "name": "EatFast",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
-    "description": "API del ESP32 y del panel de Codi POS.\n\n1. Elige un environment y pon la contraseña del panel en `adminPassword`.\n2. Agrega al menos un platillo en el panel (/menu).\n3. Ejecuta las carpetas en orden. La 0 genera el token del dispositivo.\n\nEl ESP32 consulta el pedido con `GET /api/device/order?v=<X-Version>`: el servidor espera hasta 25 segundos a que algo cambie y responde con `X-Version` y `X-Menu`. El panel usa `GET /api/events` (SSE) para enterarse en vivo.\n\nLos montos van en centavos. Los errores responden `{\"error\": \"...\"}`.\n\nGenerar un QR llama a pey en producción: el QR es real y se puede pagar."
+    "description": "API del ESP32 y del panel de EatFast.\n\n1. Elige un environment y pon la contraseña del panel en `adminPassword`.\n2. Agrega al menos un platillo en el panel (/menu).\n3. Ejecuta las carpetas en orden. La 0 genera el token del dispositivo.\n\nEl ESP32 consulta el pedido con `GET /api/device/order?v=<X-Version>`: el servidor espera hasta 25 segundos a que algo cambie y responde con `X-Version` y `X-Menu`. El panel usa `GET /api/events` (SSE) para enterarse en vivo.\n\nLos montos van en centavos. Los errores responden `{\"error\": \"...\"}`.\n\nGenerar un QR llama a pey en producción: el QR es real y se puede pagar."
   },
   "auth": {
     "type": "bearer",
@@ -81,6 +81,30 @@
     },
     {
       "key": "menu",
+      "value": ""
+    },
+    {
+      "key": "llevarId",
+      "value": ""
+    },
+    {
+      "key": "codigoLlevar",
+      "value": ""
+    },
+    {
+      "key": "tokenLlevar",
+      "value": ""
+    },
+    {
+      "key": "orderLlevar",
+      "value": ""
+    },
+    {
+      "key": "trackLlevar",
+      "value": ""
+    },
+    {
+      "key": "itemPagado",
       "value": ""
     }
   ],
@@ -7308,7 +7332,7 @@
             "url": "{{peyUrl}}/codi/qr",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"amount\": 0.01,\n  \"concept\": \"Prueba Codi POS\",\n  \"expiration\": 360,\n  \"numRef\": \"1\"\n}",
+              "raw": "{\n  \"amount\": 0.01,\n  \"concept\": \"Prueba EatFast\",\n  \"expiration\": 360,\n  \"numRef\": \"1\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -7354,6 +7378,914 @@
             ],
             "url": "{{baseUrl}}/api/events",
             "description": "Mantiene la conexión abierta y envía un evento `data:` cada vez que cambia el pedido, el menú o un pago. Es la misma ruta que usa el panel web para refrescarse. En Postman la petición no termina sola: deténla cuando quieras. No usa el token del ESP32, usa la cookie de la sesión del personal."
+          }
+        }
+      ]
+    },
+    {
+      "name": "11. Pantalla para llevar",
+      "description": "Una pantalla para llevar: cada cliente pide, paga con QR o al celular, la cocina lo prepara y puede agregar más pagando solo el extra. Los pagos se simulan: corre `npm run demo`.",
+      "item": [
+        {
+          "name": "Iniciar sesión",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('contraseña correcta', () => pm.expect(pm.response.headers.get('Location')).to.eql('/'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/api/login",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "password",
+                  "value": "{{adminPassword}}"
+                }
+              ]
+            }
+          },
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          }
+        },
+        {
+          "name": "Personal: crear la pantalla para llevar",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('creada o ya existente', () => pm.expect([200, 409].includes(pm.response.code)).to.eql(true));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/tables",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Para llevar\",\n  \"kind\": \"llevar\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "`kind: \"llevar\"` crea una pantalla para llevar: no sale en el plano del salón y cada cliente hace ahí su propio pedido. Sin `kind` es una mesa normal."
+          }
+        },
+        {
+          "name": "Personal: buscar la pantalla",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('responde 200', () => pm.response.to.have.status(200));",
+                  "const t = pm.response.json().find((t) => t.kind === 'llevar');",
+                  "pm.test('existe la pantalla para llevar', () => pm.expect(Boolean(t)).to.eql(true));",
+                  "if (t) pm.collectionVariables.set('llevarId', t.id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/tables",
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "ESP32 para llevar: pedir código",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('responde 200', () => pm.response.to.have.status(200));",
+                  "const p = pm.response.json();",
+                  "pm.collectionVariables.set('codigoLlevar', p.code);",
+                  "pm.collectionVariables.set('tokenLlevar', p.token);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/api/device/pair",
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "Personal: vincular el código",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('responde 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/devices",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"{{codigoLlevar}}\",\n  \"tableId\": {{llevarId}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Pantalla libre",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('responde 200', () => pm.response.to.have.status(200));",
+                  "pm.test('sin pedido: muestra el menú', () => pm.expect(pm.response.json()).to.eql(null));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/device/order",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenLlevar}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "`null`: nadie está pidiendo. El primer platillo que se agrega abre un pedido nuevo con su número de orden (`id`)."
+          }
+        },
+        {
+          "name": "Agregar platillo",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('responde 200', () => pm.response.to.have.status(200));",
+                  "const o = pm.response.json();",
+                  "pm.collectionVariables.set('orderLlevar', o.id);",
+                  "pm.collectionVariables.set('itemPagado', o.items[0].id);",
+                  "pm.test('es para llevar', () => pm.expect(o.takeout).to.eql(true));",
+                  "pm.test('eligiendo', () => pm.expect(o.status).to.eql('open'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/device/items",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenLlevar}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"productId\": {{productId}},\n  \"quantity\": 2\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Pagar sin celular",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('responde 422', () => pm.response.to.have.status(422));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/device/payments",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenLlevar}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Para llevar el celular es obligatorio: identifica el pedido para agregarle más después."
+          }
+        },
+        {
+          "name": "Pagar con QR en pantalla",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('responde 200', () => pm.response.to.have.status(200));",
+                  "const o = pm.response.json();",
+                  "pm.test('esperando pago', () => pm.expect(o.status).to.eql('paying'));",
+                  "if (o.pending && o.pending.qrString) pm.collectionVariables.set('qrId', JSON.parse(o.pending.qrString).IDC);",
+                  "pm.collectionVariables.set('trackLlevar', o.track);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/device/payments",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenLlevar}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"phone\": \"5512345678\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Sin `method` el QR se muestra en la pantalla (`GET /api/device/qr`). Con `\"method\": \"celular\"` el cobro de CoDi llega al celular. `\"method\": \"efectivo\"` lo deja esperando en caja. La propina es opcional (`tipPercent`, 0 por omisión)."
+          }
+        },
+        {
+          "name": "QR para pintar",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('responde 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/device/qr",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenLlevar}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Pagar en el simulador",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('responde 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{simuladorUrl}}/pagar/{{qrId}}",
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "Pagado: la cocina lo prepara",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('responde 200', () => pm.response.to.have.status(200));",
+                  "const o = pm.response.json();",
+                  "pm.test('en preparación', () => pm.expect(o.status).to.eql('preparing'));",
+                  "pm.test('lo pagado queda bloqueado', () => pm.expect(o.items.every((i) => i.ordered)).to.eql(true));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/device/order",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenLlevar}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "`status`: open (eligiendo) → paying → preparing → ready → delivered. La pantalla muestra el número de orden (`id`) y el QR de seguimiento."
+          }
+        },
+        {
+          "name": "QR para seguir el pedido",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('responde 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/device/qr?seguimiento",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenLlevar}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "El QR de la liga pública `/pedido/<track>`: el cliente lo escanea y ve el avance en su celular sin iniciar sesión."
+          }
+        },
+        {
+          "name": "Página de seguimiento (pública)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('responde 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/pedido/{{trackLlevar}}",
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "Agregar más mientras lo preparan",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('responde 200', () => pm.response.to.have.status(200));",
+                  "const o = pm.response.json();",
+                  "pm.test('vuelve a eligiendo', () => pm.expect(o.status).to.eql('open'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/device/items",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenLlevar}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"productId\": 2\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Cambiar lo ya pagado",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('responde 409', () => pm.response.to.have.status(409));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/device/items/{{itemPagado}}",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenLlevar}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"quantity\": 1\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Pagar el extra al celular",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('responde 200', () => pm.response.to.have.status(200));",
+                  "const o = pm.response.json();",
+                  "pm.test('solo cobra el extra', () => pm.expect(o.pending.amountCents < o.totalCents).to.eql(true));",
+                  "pm.test('sin QR en pantalla', () => pm.expect(o.pending.qrString).to.eql(null));",
+                  "// En el simulador, el cobro al celular es el siguiente de la lista.",
+                  "pm.collectionVariables.set('qrId', Number(pm.collectionVariables.get('qrId')) + 1);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/device/payments",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenLlevar}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"phone\": \"5512345678\",\n  \"method\": \"celular\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Personal: no se entrega sin pagar",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('responde 409', () => pm.response.to.have.status(409));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/api/orders/{{orderLlevar}}/recogido",
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "Pagar el extra en el simulador",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('responde 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{simuladorUrl}}/pagar/{{qrId}}",
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "Terminar",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('responde 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": "{{baseUrl}}/api/device/takeout",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenLlevar}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "El cliente terminó (o se fue): lo que no pagó se quita y la pantalla queda libre para el siguiente. Un cobro en curso se respeta, porque aún se puede pagar desde el celular."
+          }
+        },
+        {
+          "name": "Pantalla libre otra vez",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('responde 200', () => pm.response.to.have.status(200));",
+                  "pm.test('sin pedido', () => pm.expect(pm.response.json()).to.eql(null));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/device/order",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenLlevar}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Agregar a mi pedido: celular equivocado",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('responde 404', () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/device/takeout",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenLlevar}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"number\": {{orderLlevar}},\n  \"phone\": \"5500000000\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Agregar a mi pedido",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('responde 200', () => pm.response.to.have.status(200));",
+                  "const o = pm.response.json();",
+                  "pm.test('es su pedido', () => pm.expect(o.id).to.eql(Number(pm.collectionVariables.get('orderLlevar'))));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/device/takeout",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenLlevar}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"number\": {{orderLlevar}},\n  \"phone\": \"5512345678\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "El cliente regresa a la pantalla con su número de orden y su celular (basta con los últimos 4 dígitos) para pedir más."
+          }
+        },
+        {
+          "name": "El extra ya está pagado",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('responde 200', () => pm.response.to.have.status(200));",
+                  "const o = pm.response.json();",
+                  "pm.test('en preparación', () => pm.expect(o.status).to.eql('preparing'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/device/order",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenLlevar}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Terminar otra vez",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('responde 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": "{{baseUrl}}/api/device/takeout",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenLlevar}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Personal: listo para recoger",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('responde 200', () => pm.response.to.have.status(200));",
+                  "const o = pm.response.json();",
+                  "pm.test('listo', () => pm.expect(o.status).to.eql('ready'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/api/orders/{{orderLlevar}}/listo",
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "Personal: ya lo recogió",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('responde 200', () => pm.response.to.have.status(200));",
+                  "const o = pm.response.json();",
+                  "pm.test('entregado', () => pm.expect(o.status).to.eql('delivered'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/api/orders/{{orderLlevar}}/recogido",
+            "auth": {
+              "type": "noauth"
+            },
+            "description": "Cierra el pedido. Solo si todo está pagado."
           }
         }
       ]

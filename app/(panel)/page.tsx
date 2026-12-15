@@ -1,13 +1,14 @@
 import Link from "next/link";
 import { Suspense, type ReactNode } from "react";
 
-import { confirmCash, deliver, payAtCounter, placeOrder } from "@/app/actions";
+import { cancelOrder, confirmCash, deliver, markReady, payAtCounter, pickUp, placeOrder } from "@/app/actions";
 import { ActionForm, Refresh } from "@/app/client";
 import { FloorPlan, type FloorTable } from "@/app/components/floor-plan";
 import { DialogButton, Tabs } from "@/app/components/ui";
 import {
   IconCheckCircle,
   IconClock,
+  IconChef,
   IconLayout,
   IconPlus,
   IconReceipt,
@@ -203,6 +204,76 @@ function OrderCard({ order, table }: { order: OpenOrder; table: DiningTable }) {
   );
 }
 
+/** Pedido para llevar como lo ve la cocina: solo prepara lo que ya se pagó. */
+function TakeoutCard({ order }: { order: OpenOrder }) {
+  const charging = new Map<number, number>();
+  for (const charge of order.charges)
+    for (const line of charge.items) charging.set(line.itemId, (charging.get(line.itemId) ?? 0) + line.quantity);
+  const lines = order.items.map((item) => {
+    const waiting = item.unpaid + (charging.get(item.id) ?? 0);
+    return { item, paid: item.quantity - waiting, waiting };
+  });
+  const waiting = lines.some((line) => line.waiting);
+  const status = order.ready
+    ? { label: "Listo para recoger", badge: "bg-emerald-100 text-emerald-800" }
+    : order.paid.length
+      ? { label: "En preparación", badge: "bg-amber-100 text-amber-800" }
+      : { label: "Esperando pago", badge: "bg-sky-100 text-sky-800" };
+  return (
+    <section className="flex flex-col overflow-hidden rounded-2xl border border-stone-200/80 bg-white shadow-soft">
+      <header className="flex items-start justify-between gap-3 border-b border-stone-100 px-4 py-3">
+        <div className="min-w-0">
+          <h3 className="text-2xl font-bold tabular-nums text-stone-900">Orden #{order.id}</h3>
+          <p className="text-xs text-stone-500">{order.table}</p>
+        </div>
+        <span className={`${badge} shrink-0 ${status.badge}`}>{status.label}</span>
+      </header>
+      <ul className="flex grow flex-col gap-2 p-4 text-sm">
+        {lines.map(({ item, paid, waiting }) => (
+          <li key={item.id} className="rounded-xl border border-stone-100 bg-stone-50/60 p-2.5">
+            <p className="font-semibold text-stone-900">
+              {paid > 0 ? `${paid}× ` : ""}
+              {item.name}
+            </p>
+            {item.options.length > 0 && <p className="text-xs text-stone-500">{item.options.join(", ")}</p>}
+            {waiting > 0 && <p className="text-xs font-medium text-sky-700">{waiting} sin pagar todavía: no lo prepares</p>}
+          </li>
+        ))}
+      </ul>
+      <footer className="flex flex-col gap-2 border-t border-stone-100 bg-stone-50/60 p-3">
+        {order.pending?.method === "efectivo" && (
+          <ActionForm
+            action={confirmCash}
+            success="Pago en efectivo confirmado"
+            confirm={`¿Ya recibiste ${money(order.pending.amountCents)} de la orden #${order.id}?`}
+          >
+            <input type="hidden" name="id" value={order.pending.id} />
+            <button className={`${buttonSuccess} w-full`}>Ya pagó {money(order.pending.amountCents)} en efectivo</button>
+          </ActionForm>
+        )}
+        {order.paid.length > 0 && !order.ready && (
+          <ActionForm action={markReady} success={`Orden #${order.id} lista`}>
+            <input type="hidden" name="id" value={order.id} />
+            <button className={`${buttonPrimary} w-full`}>Listo para recoger</button>
+          </ActionForm>
+        )}
+        {order.paid.length > 0 && !waiting && (
+          <ActionForm action={pickUp} success={`Orden #${order.id} entregada`} confirm={`¿Ya entregaste la orden #${order.id}?`}>
+            <input type="hidden" name="id" value={order.id} />
+            <button className={order.ready ? `${buttonSuccess} w-full` : `${button} w-full`}>Ya la recogió</button>
+          </ActionForm>
+        )}
+        {!order.paid.length && !order.pending && (
+          <ActionForm action={cancelOrder} success="Pedido cancelado" confirm={`¿Cancelar la orden #${order.id}? No se pagó nada.`}>
+            <input type="hidden" name="id" value={order.id} />
+            <button className={`${button} w-full`}>Cancelar pedido</button>
+          </ActionForm>
+        )}
+      </footer>
+    </section>
+  );
+}
+
 function Legend() {
   const items = [
     { color: "bg-emerald-500", label: "Libre" },
@@ -226,7 +297,7 @@ function Legend() {
 async function Home() {
   await requireStaff();
   await syncPayments();
-  const [occupiedOrders, closed, allTables, chairs, info, sales] = await Promise.all([
+  const [openNow, closed, everyTable, chairs, info, sales] = await Promise.all([
     openOrders(),
     closedOrders(),
     tables(),
@@ -234,13 +305,17 @@ async function Home() {
     restaurant(),
     salesReport(),
   ]);
+  // Las pantallas para llevar no son mesas: sus pedidos van a su propia pestaña.
+  const occupiedOrders = openNow.filter((order) => !order.takeout);
+  const allTables = everyTable.filter((table) => table.kind === "mesa");
+  const takeout = openNow.filter((order) => order.takeout && order.items.length);
   const open = occupiedOrders.filter((order) => order.items.length);
   const byTable = new Map(occupiedOrders.map((order) => [order.tableId, order]));
-  const tableById = new Map(allTables.map((table) => [table.id, table]));
+  const tableById = new Map(everyTable.map((table) => [table.id, table]));
   const occupied = allTables.filter((table) => byTable.has(table.id));
-  const connected = allTables.filter((table) => table.connected).length;
+  const connected = everyTable.filter((table) => table.connected).length;
   const seats = allTables.reduce((sum, table) => sum + table.seats, 0) + chairs.reduce((sum, group) => sum + group.seats, 0);
-  const pendingTotal = open.reduce((sum, order) => sum + (order.pending?.amountCents ?? 0), 0);
+  const pendingTotal = openNow.reduce((sum, order) => sum + (order.pending?.amountCents ?? 0), 0);
   const salesToday = sales.today.totalCents + sales.today.tipsCents;
 
   const floor: FloorTable[] = allTables.map((table) => {
@@ -327,7 +402,7 @@ async function Home() {
             <div className="flex items-center justify-between gap-2">
               <dt className="text-stone-500">Pantallas conectadas</dt>
               <dd className="font-semibold tabular-nums text-stone-800">
-                {connected}/{allTables.length}
+                {connected}/{everyTable.length}
               </dd>
             </div>
           </dl>
@@ -357,6 +432,20 @@ async function Home() {
       icon={<IconReceipt className="size-6" />}
       title="Ninguna cuenta abierta"
       text="Cuando un comensal pida desde su mesa, la cuenta aparecerá aquí."
+    />
+  );
+
+  const takeoutOrders = takeout.length ? (
+    <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+      {takeout.map((order) => (
+        <TakeoutCard key={order.id} order={order} />
+      ))}
+    </div>
+  ) : (
+    <EmptyState
+      icon={<IconChef className="size-6" />}
+      title="Ningún pedido para llevar"
+      text="Cuando un cliente pague en la pantalla para llevar, su orden aparecerá aquí para prepararla."
     />
   );
 
@@ -465,6 +554,7 @@ async function Home() {
         tabs={[
           { id: "floor", label: "Plano del salón", content: floorPlan },
           { id: "open", label: "Cuentas abiertas", count: open.length, content: openAccounts },
+          { id: "takeout", label: "Para llevar", count: takeout.length, content: takeoutOrders },
           { id: "closed", label: "Cerradas", count: closed.length, content: closedAccounts },
         ]}
       />

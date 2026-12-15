@@ -18,7 +18,7 @@ export default function PanelLayout({ children }: LayoutProps<"/">) {
             fallback={
               <span className="min-w-0">
                 <span className="block truncate text-lg font-bold tracking-tight text-stone-900">
-                  Codi POS
+                  EatFast
                 </span>
                 <span className="block text-xs font-medium text-stone-500">Restaurante</span>
               </span>
@@ -64,7 +64,7 @@ export default function PanelLayout({ children }: LayoutProps<"/">) {
               <Suspense
                 fallback={
                   <span className="max-w-52 truncate text-base font-bold tracking-tight text-stone-900">
-                    Codi POS
+                    EatFast
                   </span>
                 }
               >

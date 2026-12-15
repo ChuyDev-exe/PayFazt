@@ -1,8 +1,8 @@
 <div align="center">
 
-<img src="docs/banner.svg" alt="Codi POS — punto de venta para restaurantes" width="100%" />
+<img src="docs/banner.svg" alt="EatFast — punto de venta para restaurantes" width="100%" />
 
-# Codi POS
+# EatFast
 
 **El punto de venta que conecta tu salón, tu menú y tus mesas con CoDi.**
 
@@ -54,7 +54,7 @@
 | **Ajustes** | Nombre, dirección, teléfono, RFC y mensaje del ticket del restaurante. |
 | **API** | API para el panel, para el ESP32 y eventos SSE para actualizar la interfaz. |
 
-### Lo que hace diferente a Codi POS
+### Lo que hace diferente a EatFast
 
 - **Sin nube obligatoria:** el panel, la base de datos y los ESP32 viven en la red del restaurante.
 - **El servidor manda:** el ESP32 siempre redibuja con la respuesta completa del pedido.
@@ -175,6 +175,15 @@ Cuando pey confirma un pago, el panel se actualiza solo en unos segundos.
 - **Cancelar cuenta** no cobra y libera la mesa; lo no entregado regresa al inventario.
 - No se puede cancelar si ya se recibió algún pago.
 
+### Pantalla para llevar
+
+- Se crea en **Agregar mesa → Tipo: Pantalla para llevar** y se vincula como cualquier ESP32. No sale en el plano.
+- Cada cliente elige, escribe su celular y paga con QR en la pantalla, con el cobro de CoDi en su celular o en caja.
+- Ya pagado, la orden aparece en **Salón → Para llevar** y la cocina la marca **Listo para recoger** y **Ya la recogió**.
+- Mientras la preparan puede agregar más: se cobra solo el extra. Desde otra visita a la pantalla, con **Agregar a mi pedido** (número de orden y celular).
+- La pantalla muestra un QR con la liga pública `/pedido/<liga>`: ahí el cliente ve el avance desde su celular, sin cuenta.
+- Al terminar, lo que no pagó se quita y la pantalla queda libre para el siguiente.
+
 ### ESP32
 
 - Cada dispositivo se vincula una vez con un código de 4 dígitos.
@@ -193,7 +202,7 @@ Usa la sesión de `/api/login` (cookie).
 | --- | --- | --- | --- |
 | `POST` | `/api/login` | formulario con `password` | Iniciar sesión |
 | `GET` | `/api/tables` | | Ver mesas, posiciones y tokens |
-| `POST` | `/api/tables` | `{"name", "seats"?, "shape"?}` | Crear una mesa |
+| `POST` | `/api/tables` | `{"name", "seats"?, "shape"?, "kind"?}` | Crear una mesa; con `"kind": "llevar"`, una pantalla para llevar |
 | `POST` | `/api/tables/:id/asignar` | | Asignar la mesa: despierta su pantalla |
 | `POST` | `/api/tables/:id/liberar` | | Liberar una mesa sin platillos |
 | `POST` | `/api/devices` | `{"code", "tableId"}` | Vincular un ESP32 |
@@ -201,6 +210,8 @@ Usa la sesión de `/api/login` (cookie).
 | `POST` | `/api/orders/:id/descuento` | `{"percent"}` o `{"cents"}` | Descuento a toda la cuenta; con `0` se quita |
 | `POST` | `/api/orders/:id/cancelar` | | Cancelar la cuenta; responde `409` si ya hay pagos |
 | `POST` | `/api/orders/:id/entregar` | `{"items": [{"id", "quantity", "options"}]}` | Marcar platillos entregados |
+| `POST` | `/api/orders/:id/listo` | | Para llevar: listo para recoger |
+| `POST` | `/api/orders/:id/recogido` | | Para llevar: lo recogió y se cierra; `409` si falta pagar |
 | `POST` | `/api/payments/:id/efectivo` | | Confirmar un pago en efectivo (`id` es `pending.id`) |
 | `GET` | `/api/events` | | SSE: avisa al panel cuando cambia algo |
 
@@ -221,11 +232,16 @@ Cada petición lleva `Authorization: Bearer <token de la mesa>`. Los montos van 
 | `POST` | `/api/device/payments` | `{"tipPercent", "items"?}` | Generar el QR |
 | `POST` | `/api/device/payments` | `{"tipPercent", "items"?, "method": "efectivo"}` | Pedir pagar en efectivo |
 | `DELETE` | `/api/device/payments` | | Cancelar el QR o el cobro en efectivo |
+| `POST` | `/api/device/payments` | `{"phone", "method"?: "celular" \| "efectivo"}` | Para llevar: el celular es obligatorio; con `celular` el cobro llega ahí |
 | `GET` | `/api/device/qr` | | QR como filas de `1` y `0` |
+| `GET` | `/api/device/qr?seguimiento` | | Para llevar: QR de la liga para seguir el pedido |
+| `POST` | `/api/device/takeout` | `{"number", "phone"}` | Para llevar: "Agregar a mi pedido" |
+| `DELETE` | `/api/device/takeout` | | Para llevar: el cliente terminó; la pantalla queda libre |
 | `GET` | `/api/photos/:id` | | Foto JPG del platillo |
 
 - **Todo junto:** omite `items` al generar el QR.
 - **Dividir cuenta:** manda `[{"itemId", "quantity"}]` por cada comensal.
+- **Tipo de pantalla:** `GET /api/device/order` manda `X-Kind: mesa` o `X-Kind: llevar`.
 - **Long-poll:** guarda `X-Version` y `X-Menu` de cada respuesta; usa `?v=<X-Version>` en la siguiente. Espera 1 segundo entre respuestas y 3 segundos si falla.
 
 ### Ejemplo de platillo
@@ -277,7 +293,7 @@ npm run demo
 
 Eso levanta el POS con un pey simulado y una base desechable en `demo-db/`, sin usar Supabase. Después importa `postman/` en Postman:
 
-- Elige el environment **Codi POS - Local**.
+- Elige el environment **EatFast - Local**.
 - Pon la contraseña del panel en `adminPassword`.
 - Ejecuta **Correr todo: pedido y pago** (16 escenarios).
 - Para eventos en vivo usa **10. Eventos en vivo (panel) → Escuchar cambios (SSE)**.
@@ -323,6 +339,9 @@ scripts/copiar-a-supabase.mjs  Copia los datos de pos.db a Supabase
 ## Documentación
 
 - [`docs/prompt-esp32.md`](docs/prompt-esp32.md) — contrato completo del firmware ESP32.
+- [`docs/linkedin/`](docs/linkedin/) — imágenes para publicar en LinkedIn (5 cuadradas de 1800×1800 y una horizontal de 1800×941).
+- `/conoce` — presentación pública de EatFast; quien entra a la raíz sin sesión la ve ahí mismo.
+- [`docs/prompt-esp32-llevar.md`](docs/prompt-esp32-llevar.md) — prompt para el firmware de la pantalla para llevar.
 - [`docs/prompt-rediseno-ui-esp32.md`](docs/prompt-rediseno-ui-esp32.md) — prompt para rediseñar la UI del dispositivo con el estilo del panel.
 - [`postman/`](postman/) — colección y environments listos para importar.
 - [`.env.example`](.env.example) — variables de entorno de ejemplo.
