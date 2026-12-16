@@ -177,7 +177,7 @@ Cuando pey confirma un pago, el panel se actualiza solo en unos segundos.
 
 ### Pantalla para llevar
 
-- Se crea en **Agregar mesa → Tipo: Pantalla para llevar** y se vincula como cualquier ESP32. No sale en el plano.
+- Se vincula en **Dispositivos → Vincular pantalla**, con su código y la opción **Para llevar (sin mesa)**. No usa ninguna mesa ni sale en el plano.
 - Cada cliente elige, escribe su celular y paga con QR en la pantalla, con el cobro de CoDi en su celular o en caja.
 - Ya pagado, la orden aparece en **Salón → Para llevar** y la cocina la marca **Listo para recoger** y **Ya la recogió**.
 - Mientras la preparan puede agregar más: se cobra solo el extra. Desde otra visita a la pantalla, con **Agregar a mi pedido** (número de orden y celular).
@@ -205,7 +205,7 @@ Usa la sesión de `/api/login` (cookie).
 | `POST` | `/api/tables` | `{"name", "seats"?, "shape"?, "kind"?}` | Crear una mesa; con `"kind": "llevar"`, una pantalla para llevar |
 | `POST` | `/api/tables/:id/asignar` | | Asignar la mesa: despierta su pantalla |
 | `POST` | `/api/tables/:id/liberar` | | Liberar una mesa sin platillos |
-| `POST` | `/api/devices` | `{"code", "tableId"}` | Vincular un ESP32 |
+| `POST` | `/api/devices` | `{"code", "tableId"}` | Vincular un ESP32; con `"tableId": "llevar"`, como pantalla para llevar, sin mesa |
 | `POST` | `/api/orders/:id/caja` | | Cobrar en caja lo que falte |
 | `POST` | `/api/orders/:id/descuento` | `{"percent"}` o `{"cents"}` | Descuento a toda la cuenta; con `0` se quita |
 | `POST` | `/api/orders/:id/cancelar` | | Cancelar la cuenta; responde `409` si ya hay pagos |

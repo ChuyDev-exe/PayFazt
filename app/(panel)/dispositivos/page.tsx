@@ -70,18 +70,24 @@ function DeviceRow({ table }: { table: DiningTable }) {
             <span className={`size-1.5 rounded-full ${state.dot}`} />
             {state.label}
           </span>
-          <span className="inline-flex items-center gap-1 text-xs text-stone-400">
-            <IconUsers className="size-3.5" /> {table.seats}
-          </span>
+          {table.kind === "llevar" ? (
+            <span className={`${badge} bg-brand-50 text-brand-700`}>Para llevar</span>
+          ) : (
+            <span className="inline-flex items-center gap-1 text-xs text-stone-400">
+              <IconUsers className="size-3.5" /> {table.seats}
+            </span>
+          )}
         </div>
         <p className="mt-0.5 text-xs text-stone-500">
           <DeviceStatus table={table} />
         </p>
       </div>
       <div className="flex flex-wrap gap-2">
-        <Link className={button} href={`/mesa/${table.id}`}>
-          <IconReceipt className="size-4" /> Cuenta
-        </Link>
+        {table.kind === "mesa" && (
+          <Link className={button} href={`/mesa/${table.id}`}>
+            <IconReceipt className="size-4" /> Cuenta
+          </Link>
+        )}
         <ActionForm
           action={restartDevice}
           success={`Reinicio enviado a ${table.name}`}
@@ -129,7 +135,7 @@ async function Devices() {
       <div>
         <p className="text-base font-semibold text-stone-800">Todavía no hay pantallas vinculadas</p>
         <p className="mt-1 max-w-sm text-sm text-stone-500">
-          Enciende un ESP32, anota el código que muestra y vincúlalo con una mesa.
+          Enciende un ESP32, anota el código que muestra y vincúlalo con una mesa o para llevar.
         </p>
       </div>
     </div>
@@ -197,12 +203,12 @@ async function Devices() {
           <DialogButton
             label="Vincular pantalla"
             title="Vincular pantalla"
-            description="Escribe el código que muestra el ESP32 y elige su mesa."
+            description="Escribe el código que muestra el ESP32 y elige su mesa, o «Para llevar»."
             className={buttonPrimary}
             icon={<IconLink className="size-4" />}
           >
             <LinkDeviceForm
-              tables={allTables.map((table) => ({ id: table.id, name: table.name }))}
+              tables={allTables.filter((table) => table.kind === "mesa").map((table) => ({ id: table.id, name: table.name }))}
               waiting={waiting.map((pairing) => pairing.code)}
             />
           </DialogButton>

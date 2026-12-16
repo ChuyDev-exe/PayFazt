@@ -282,6 +282,19 @@ test("vincular un ESP32 con el código de su pantalla", async (t) => {
   assert.equal((await pos.pairings()).length, 0);
 });
 
+test("vincular una pantalla para llevar no usa ninguna mesa", async () => {
+  const mesas = (await pos.tables()).length;
+  const first = await pos.linkDevice((await pos.startPairing()).code, "llevar");
+  assert.equal(first.kind, "llevar");
+  const second = await pos.linkDevice((await pos.startPairing()).code, "llevar");
+  assert.notEqual(second.id, first.id);
+  // Al desvincularla, la siguiente ocupa su lugar en vez de crear otra.
+  await pos.unlinkDevice(first.id);
+  assert.equal((await pos.linkDevice((await pos.startPairing()).code, "llevar")).id, first.id);
+  await assert.rejects(pos.linkDevice("0000", "llevar"), status(404));
+  assert.equal((await pos.tables()).length, mesas + 2);
+});
+
 test("agregar un platillo modificado no toca a los que van sin cambios", async () => {
   const mesa = await newTable();
   await pos.addItem(mesa, taco.id, 2);
@@ -775,7 +788,7 @@ test("información del restaurante y reporte de ventas", async () => {
 });
 
 test("pantalla para llevar: paga, la cocina prepara, agrega más y lo recoge", async () => {
-  const station = (await pos.createTable("Para llevar", {}, "llevar")).id;
+  const station = (await pos.createTable("Llevar barra", {}, "llevar")).id;
   const cel = "5512345678";
   assert.equal(await pos.lastOrder(station), null);
 

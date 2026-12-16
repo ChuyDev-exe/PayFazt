@@ -14,8 +14,8 @@ Servidor: `https://pay-fazt.vercel.app`. Todas las rutas llevan `Authorization: 
 
 Todo está probado; no hace falta cambiar nada del lado del servidor.
 
-- **Vinculación:** igual que la mesa (`POST /api/device/pair`). En el panel, el personal crea la pantalla con "Tipo: Pantalla para llevar" y la vincula con el código.
-- **Tipo de pantalla:** `GET /api/device/order` responde con el encabezado `X-Kind: llevar`. Si llega `X-Kind: mesa`, muestra: "Esta pantalla está vinculada a una mesa. Vincúlala a una pantalla para llevar desde el panel".
+- **Vinculación:** igual que la mesa (`POST /api/device/pair`). En el panel, el personal escribe el código en "Vincular pantalla" y elige "Para llevar (sin mesa)".
+- **Tipo de pantalla:** `GET /api/device/order` responde con el encabezado `X-Kind: llevar`. Si llega `X-Kind: mesa`, muestra: "Esta pantalla está vinculada a una mesa. Desvincúlala en el panel y vincúlala otra vez como Para llevar".
 - **Pedido actual:** `GET /api/device/order?v=<X-Version>` funciona igual que en la mesa: long-poll de hasta 25 s y los encabezados `X-Version`, `X-Menu` y `X-Restart`.
   - Si responde `null`, nadie está pidiendo: muestra el menú vacío.
 - **Agregar:** `POST /api/device/items` con `{"productId", "quantity", "options"}`. El primer platillo abre un pedido nuevo. Su `id` es el **número de orden**.

@@ -11,13 +11,6 @@ export function CreateTableForm() {
         <span className="mb-1.5 block text-sm font-medium text-stone-600">Nombre de la mesa</span>
         <input className={input} name="name" placeholder="Mesa 1" maxLength={25} required />
       </label>
-      <label>
-        <span className="mb-1.5 block text-sm font-medium text-stone-600">Tipo</span>
-        <select className={input} name="kind" defaultValue="mesa">
-          <option value="mesa">Mesa del salón</option>
-          <option value="llevar">Pantalla para llevar</option>
-        </select>
-      </label>
       <div className="grid grid-cols-2 gap-3">
         <label>
           <span className="mb-1.5 block text-sm font-medium text-stone-600">Personas</span>
@@ -32,8 +25,8 @@ export function CreateTableForm() {
         </label>
       </div>
       <p className="rounded-xl bg-stone-50 px-3 py-2 text-xs text-stone-500">
-        Después puedes moverla y cambiar su tamaño en el diseñador del salón. La pantalla para llevar no sale en
-        el plano: cada cliente hace y paga ahí su propio pedido.
+        Después puedes moverla y cambiar su tamaño en el diseñador del salón. Para una pantalla
+        para llevar no hace falta una mesa: elige «Para llevar» al vincularla.
       </p>
       <button className={`${buttonPrimary} self-start`}>
         <IconPlus className="size-4" /> Crear mesa
@@ -42,10 +35,10 @@ export function CreateTableForm() {
   );
 }
 
-/** Vincula el código que muestra un ESP32 con una mesa. */
+/** Vincula el código que muestra un ESP32 con una mesa, o como pantalla para llevar. */
 export function LinkDeviceForm({ tables, waiting }: { tables: { id: number; name: string }[]; waiting: string[] }) {
   return (
-    <ActionForm action={linkDevice} success="Pantalla vinculada a la mesa" className="flex flex-col gap-4">
+    <ActionForm action={linkDevice} success="Pantalla vinculada" className="flex flex-col gap-4">
       <label>
         <span className="mb-1.5 block text-sm font-medium text-stone-600">Código de la pantalla</span>
         <input
@@ -60,16 +53,19 @@ export function LinkDeviceForm({ tables, waiting }: { tables: { id: number; name
         />
       </label>
       <label>
-        <span className="mb-1.5 block text-sm font-medium text-stone-600">Mesa</span>
+        <span className="mb-1.5 block text-sm font-medium text-stone-600">¿Para qué es la pantalla?</span>
         <select className={input} name="tableId" required defaultValue="">
           <option value="" disabled>
-            Elige la mesa
+            Elige una opción
           </option>
-          {tables.map((table) => (
-            <option key={table.id} value={table.id}>
-              {table.name}
-            </option>
-          ))}
+          <option value="llevar">Para llevar (sin mesa)</option>
+          <optgroup label="Mesas">
+            {tables.map((table) => (
+              <option key={table.id} value={table.id}>
+                {table.name}
+              </option>
+            ))}
+          </optgroup>
         </select>
       </label>
       <div className="rounded-xl border border-stone-200 bg-stone-50/70 p-3">

@@ -550,11 +550,27 @@ export async function startPairing() {
   }
 }
 
-/** Asigna a la mesa el dispositivo que muestra `code`; el que tenía antes deja de funcionar. */
-export async function linkDevice(code: string, tableId: number) {
+/** Una pantalla para llevar sin dispositivo; si no hay, la crea. */
+async function freeStation() {
+  const free = await get<{ id: number }>(
+    "SELECT id FROM dining_tables WHERE kind = 'llevar' AND linked_at IS NULL ORDER BY id LIMIT 1",
+  );
+  if (free) return free.id;
+  const names = new Set((await tables()).map((t) => t.name));
+  let name = "Para llevar";
+  for (let n = 2; names.has(name); n++) name = `Para llevar ${n}`;
+  return (await createTable(name, {}, "llevar")).id;
+}
+
+/**
+ * Asigna a la mesa el dispositivo que muestra `code`; el que tenía antes deja de funcionar.
+ * Con `"llevar"` no usa ninguna mesa: queda como pantalla para llevar.
+ */
+export async function linkDevice(code: string, target: number | "llevar") {
   return transaction(async () => {
     const device = (await pairings()).find((p) => p.code === code);
     if (!device) throw new PosError(404, "Ese código ya no es válido. Usa el que muestra la pantalla ahora");
+    const tableId = target === "llevar" ? await freeStation() : target;
     const { changes } = await run(
       "UPDATE dining_tables SET token = $1, linked_at = $2, seen_at = NULL, restart = 0 WHERE id = $3",
       device.token,
