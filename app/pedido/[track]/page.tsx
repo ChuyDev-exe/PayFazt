@@ -41,7 +41,7 @@ async function Tracking({ params }: PageProps<"/pedido/[track]">) {
     <main className="mx-auto flex min-h-dvh w-full max-w-md flex-col gap-5 p-5">
       {!closed && <Poll seconds={10} />}
       <header className="flex items-center gap-3">
-        <span className="grid size-11 place-items-center rounded-2xl bg-gradient-to-br from-brand-500 to-rose-500 text-white">
+        <span className="grid size-11 place-items-center rounded-2xl bg-brand-600 text-white">
           <IconChef className="size-6" />
         </span>
         <p className="font-semibold text-stone-900">{info.name}</p>

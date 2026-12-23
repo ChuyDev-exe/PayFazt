@@ -97,7 +97,7 @@ CREATE TABLE IF NOT EXISTS payment_items (
 -- Información del restaurante que aparece en el panel y en el ticket.
 CREATE TABLE IF NOT EXISTS restaurant (
   id INTEGER PRIMARY KEY CHECK (id = 1),
-  name TEXT NOT NULL DEFAULT 'EatFast',
+  name TEXT NOT NULL DEFAULT 'QRico',
   address TEXT NOT NULL DEFAULT '',
   phone TEXT NOT NULL DEFAULT '',
   rfc TEXT NOT NULL DEFAULT '',
@@ -105,8 +105,8 @@ CREATE TABLE IF NOT EXISTS restaurant (
   updated_at BIGINT NOT NULL DEFAULT 0
 );
 INSERT INTO restaurant (id) VALUES (1) ON CONFLICT DO NOTHING;
--- La app se llamaba Codi POS: el nombre de fábrica cambia, uno personalizado no.
-UPDATE restaurant SET name = 'EatFast' WHERE name = 'Codi POS';
+-- La app se llamó Codi POS y luego EatFast: el nombre de fábrica cambia, uno personalizado no.
+UPDATE restaurant SET name = 'QRico' WHERE name IN ('Codi POS', 'EatFast');
 -- Sube con cada cambio: así se enteran los servidores que esperan uno.
 CREATE TABLE IF NOT EXISTS change_counter (
   id INTEGER PRIMARY KEY CHECK (id = 1),

@@ -1,56 +1,22 @@
 import Link from "next/link";
-import { Suspense, type ReactNode } from "react";
+import { Suspense } from "react";
 
 import { PrintButton } from "@/app/client";
 import { Tabs } from "@/app/components/ui";
 import {
   IconChart,
-  IconCheckCircle,
   IconClock,
   IconQr,
   IconReceipt,
-  IconUsers,
   IconWallet,
 } from "@/app/icons";
 import { requireStaff } from "@/Libs/Auth";
 import { money, moneyShort } from "@/Libs/Money";
 import { closedOrders, salesReport } from "@/Libs/Pos";
-import { badge, button, card, eyebrow } from "../ui";
+import { Stats } from "../stats";
+import { badge, button, card } from "../ui";
 
 export const metadata = { title: "Reportes" };
-
-function Stat({
-  icon,
-  label,
-  value,
-  hint,
-  tone,
-}: {
-  icon: ReactNode;
-  label: string;
-  value: string;
-  hint?: string;
-  tone: "brand" | "emerald" | "sky" | "violet";
-}) {
-  const tones = {
-    brand: "bg-brand-50 text-brand-600 ring-brand-100",
-    emerald: "bg-emerald-50 text-emerald-600 ring-emerald-100",
-    sky: "bg-sky-50 text-sky-600 ring-sky-100",
-    violet: "bg-violet-50 text-violet-600 ring-violet-100",
-  };
-  return (
-    <div className={`${card} flex items-center gap-4 p-4`}>
-      <span className={`grid size-11 shrink-0 place-items-center rounded-2xl ring-1 ${tones[tone]}`}>
-        {icon}
-      </span>
-      <div className="min-w-0">
-        <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-stone-500">{label}</p>
-        <p className="truncate text-xl font-bold tabular-nums tracking-tight text-stone-900">{value}</p>
-        {hint && <p className="truncate text-xs text-stone-400">{hint}</p>}
-      </div>
-    </div>
-  );
-}
 
 async function Reports() {
   await requireStaff();
@@ -79,26 +45,22 @@ async function Reports() {
         </div>
         <div className="mt-6 flex h-64 items-end gap-2 sm:gap-3">
           {report.last7.map((day) => {
-            const height = day.totalCents ? Math.max(6, Math.round((day.totalCents / maxDay) * 100)) : 2;
+            const height = day.totalCents ? Math.max(6, Math.round((day.totalCents / maxDay) * 100)) : 0;
             return (
               <div key={day.key} className="flex min-w-0 flex-1 flex-col items-center gap-1.5">
-                <span className={`text-[10px] font-semibold tabular-nums ${day.isToday ? "text-brand-700" : "text-stone-400"}`}>
+                <span className={`text-xs font-semibold tabular-nums ${day.isToday ? "text-brand-700" : "text-stone-500"}`}>
                   {day.totalCents ? moneyShort(day.totalCents) : "—"}
                 </span>
                 <div className="flex h-40 w-full items-end overflow-hidden rounded-lg bg-stone-100/80">
                   <div
-                    className={`w-full rounded-lg transition-all ${
-                      day.isToday
-                        ? "bg-gradient-to-t from-brand-600 to-brand-400"
-                        : "bg-gradient-to-t from-brand-400 to-brand-300"
-                    }`}
+                    className={`w-full rounded-lg ${day.isToday ? "bg-brand-600" : "bg-brand-200"}`}
                     style={{ height: `${height}%` }}
                   />
                 </div>
                 <span className={`text-xs font-semibold capitalize ${day.isToday ? "text-brand-700" : "text-stone-600"}`}>
                   {day.label}
                 </span>
-                <span className="text-[10px] text-stone-400">{day.dateLabel}</span>
+                <span className="text-[11px] text-stone-500">{day.dateLabel}</span>
               </div>
             );
           })}
@@ -200,9 +162,6 @@ async function Reports() {
       <ul className="divide-y divide-stone-100">
         {recent.map((order) => (
           <li key={order.id} className="flex flex-wrap items-center gap-3 px-3 py-3">
-            <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-emerald-50 text-emerald-600">
-              <IconCheckCircle className="size-5" />
-            </span>
             <div className="mr-auto min-w-0">
               <p className="truncate font-semibold text-stone-900">{order.table}</p>
               <p className="text-xs text-stone-500">
@@ -240,8 +199,7 @@ async function Reports() {
     <>
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <p className={eyebrow}>Corte de caja</p>
-          <h1 className="mt-1 text-3xl font-bold tracking-tight text-stone-900">Reportes</h1>
+          <h1 className="text-2xl font-semibold tracking-tight text-stone-900 sm:text-3xl">Reportes</h1>
           <p className="mt-1 text-stone-500">
             Ventas, propinas y platillos más vendidos de los últimos días.
           </p>
@@ -249,36 +207,18 @@ async function Reports() {
         <PrintButton />
       </div>
 
-      <div className="mt-6 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <Stat
-          icon={<IconChart className="size-5" />}
-          label="Ventas de hoy"
-          value={money(report.today.totalCents)}
-          hint={`${report.today.orders} ${report.today.orders === 1 ? "cuenta cobrada" : "cuentas cobradas"}`}
-          tone="brand"
-        />
-        <Stat
-          icon={<IconWallet className="size-5" />}
-          label="Propinas de hoy"
-          value={money(report.today.tipsCents)}
-          hint="Acumuladas en pagos"
-          tone="violet"
-        />
-        <Stat
-          icon={<IconUsers className="size-5" />}
-          label="Ticket promedio"
-          value={money(report.today.averageCents)}
-          hint="Por cuenta"
-          tone="sky"
-        />
-        <Stat
-          icon={<IconReceipt className="size-5" />}
-          label="Cobrado en 7 días"
-          value={money(report.last7Cents)}
-          hint="Sin propinas"
-          tone="emerald"
-        />
-      </div>
+      <Stats
+        items={[
+          {
+            label: "Ventas de hoy",
+            value: money(report.today.totalCents),
+            hint: `${report.today.orders} ${report.today.orders === 1 ? "cuenta cobrada" : "cuentas cobradas"}`,
+          },
+          { label: "Propinas de hoy", value: money(report.today.tipsCents), hint: "Acumuladas en pagos" },
+          { label: "Ticket promedio", value: money(report.today.averageCents), hint: "Por cuenta" },
+          { label: "Cobrado en 7 días", value: money(report.last7Cents), hint: "Sin propinas" },
+        ]}
+      />
 
       <Tabs
         className="mt-6"

@@ -13,6 +13,7 @@ export type FloorTable = {
   seats: number;
   tone: TableTone;
   caption?: string;
+  amount?: string;
   href?: string;
 };
 
@@ -73,6 +74,7 @@ export function FloorPlan({ tables, chairs = [] }: { tables: FloorTable[]; chair
             seats={table.seats}
             tone={table.tone}
             caption={table.caption}
+            amount={table.amount}
           />
         );
         const title = table.caption ? `${table.name} · ${table.caption}` : table.name;
@@ -81,7 +83,7 @@ export function FloorPlan({ tables, chairs = [] }: { tables: FloorTable[]; chair
             key={table.id}
             href={table.href}
             title={title}
-            className="absolute p-1 transition hover:z-10 hover:scale-[1.03] focus-visible:z-10"
+            className="absolute p-1 transition-[filter] hover:brightness-95 focus-visible:z-10"
             style={style}
           >
             {content}

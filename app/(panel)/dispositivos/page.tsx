@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Suspense, type ReactNode } from "react";
+import { Suspense } from "react";
 
 import { restartDevice, unlinkDevice } from "@/app/actions";
 import { ActionForm, Refresh } from "@/app/client";
@@ -17,7 +17,8 @@ import { requireStaff } from "@/Libs/Auth";
 import { pairings, tables } from "@/Libs/Pos";
 import { CreateTableForm, LinkDeviceForm } from "../forms";
 import { DeviceStatus } from "../lines";
-import { badge, button, buttonDanger, buttonPrimary, card, eyebrow } from "../ui";
+import { Stats } from "../stats";
+import { badge, button, buttonDanger, buttonPrimary, card } from "../ui";
 
 export const metadata = { title: "Dispositivos" };
 
@@ -29,33 +30,10 @@ function deviceState(table: DiningTable) {
   return { label: "Sin conectar", className: "bg-stone-100 text-stone-500", dot: "bg-stone-400" };
 }
 
-function CountCard({ icon, label, value, tone }: {
-  icon: ReactNode;
-  label: string;
-  value: string | number;
-  tone: "emerald" | "brand" | "stone" | "amber";
-}) {
-  const tones = {
-    emerald: "bg-emerald-50 text-emerald-600 ring-emerald-100",
-    brand: "bg-brand-50 text-brand-600 ring-brand-100",
-    stone: "bg-stone-100 text-stone-500 ring-stone-200",
-    amber: "bg-amber-50 text-amber-600 ring-amber-100",
-  };
-  return (
-    <div className={`${card} flex items-center gap-3 p-4`}>
-      <span className={`grid size-10 shrink-0 place-items-center rounded-xl ring-1 ${tones[tone]}`}>{icon}</span>
-      <div className="min-w-0">
-        <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-stone-500">{label}</p>
-        <p className="truncate text-lg font-bold tabular-nums text-stone-900">{value}</p>
-      </div>
-    </div>
-  );
-}
-
 function DeviceRow({ table }: { table: DiningTable }) {
   const state = deviceState(table);
   return (
-    <li className="flex flex-wrap items-center gap-3 rounded-2xl border border-stone-200/80 bg-white p-4 shadow-soft">
+    <li className="flex flex-wrap items-center gap-3 rounded-2xl border border-stone-200 bg-white p-4">
       <span
         className={`grid size-11 shrink-0 place-items-center rounded-xl ${
           table.connected ? "bg-emerald-50 text-emerald-600" : "bg-stone-100 text-stone-400"
@@ -183,12 +161,7 @@ async function Devices() {
 
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <p className={eyebrow}>Hardware</p>
-          <h1 className="mt-1 text-3xl font-bold tracking-tight text-stone-900">Dispositivos</h1>
-          <p className="mt-1 text-stone-500">
-            Pantallas conectadas: {connected} de {devices.length}
-            {waiting.length ? ` · ${waiting.length} esperando vinculación` : ""}.
-          </p>
+          <h1 className="text-2xl font-semibold tracking-tight text-stone-900 sm:text-3xl">Dispositivos</h1>
         </div>
         <div className="flex flex-wrap gap-2">
           <DialogButton
@@ -215,12 +188,14 @@ async function Devices() {
         </div>
       </div>
 
-      <div className="mt-6 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <CountCard icon={<IconDevices className="size-5" />} label="Conectadas" value={connected} tone="emerald" />
-        <CountCard icon={<IconDevices className="size-5" />} label="Vinculadas" value={devices.length} tone="brand" />
-        <CountCard icon={<IconDevices className="size-5" />} label="Sin pantalla" value={free.length} tone="stone" />
-        <CountCard icon={<IconLink className="size-5" />} label="Esperando código" value={waiting.length} tone="amber" />
-      </div>
+      <Stats
+        items={[
+          { label: "Conectadas", value: connected },
+          { label: "Vinculadas", value: devices.length },
+          { label: "Sin pantalla", value: free.length },
+          { label: "Esperando código", value: waiting.length },
+        ]}
+      />
 
       <Tabs
         className="mt-6"

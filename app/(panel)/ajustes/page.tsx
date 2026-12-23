@@ -3,11 +3,12 @@ import { Suspense, type ReactNode } from "react";
 import { saveRestaurantSettings } from "@/app/actions";
 import { ActionForm } from "@/app/client";
 import { Tabs } from "@/app/components/ui";
-import { IconChair, IconChef, IconDevices, IconMenuBook, IconReceipt, IconUsers } from "@/app/icons";
+import { IconChef, IconReceipt } from "@/app/icons";
 import { requireStaff } from "@/Libs/Auth";
 import { money } from "@/Libs/Money";
 import { chairGroups, products, restaurant, tables, type Restaurant } from "@/Libs/Pos";
-import { badge, buttonPrimary, card, eyebrow, input } from "../ui";
+import { Stats } from "../stats";
+import { badge, buttonPrimary, card, input } from "../ui";
 
 export const metadata = { title: "Ajustes" };
 
@@ -37,28 +38,28 @@ function initials(name: string) {
 
 function RestaurantPreview({ info }: { info: Restaurant }) {
   return (
-    <div className="overflow-hidden rounded-2xl border border-stone-200/80 bg-white shadow-soft">
-      <div className="h-20 bg-gradient-to-br from-brand-500 via-brand-600 to-rose-500" />
+    <div className="overflow-hidden rounded-2xl border border-stone-200 bg-white">
+      <div className="h-20 bg-brand-600" />
       <div className="px-5 pb-5">
-        <span className="-mt-7 grid size-14 place-items-center rounded-2xl border-4 border-white bg-stone-900 text-lg font-bold text-white shadow-lg">
+        <span className="-mt-7 grid size-14 place-items-center rounded-2xl border-4 border-white bg-stone-900 text-lg font-bold text-white">
           {initials(info.name) || <IconChef className="size-6" />}
         </span>
         <h3 className="mt-2 truncate text-xl font-bold tracking-tight text-stone-900">{info.name}</h3>
-        <p className="text-xs font-semibold uppercase tracking-[0.14em] text-brand-600">
+        <p className="text-sm text-stone-500">
           Punto de venta
         </p>
         <dl className="mt-4 space-y-2 text-sm">
           <div>
-            <dt className="text-xs font-medium uppercase tracking-wide text-stone-400">Dirección</dt>
+            <dt className="text-xs text-stone-500">Dirección</dt>
             <dd className="text-stone-700">{info.address || "Sin dirección"}</dd>
           </div>
           <div className="flex gap-6">
             <div>
-              <dt className="text-xs font-medium uppercase tracking-wide text-stone-400">Teléfono</dt>
+              <dt className="text-xs text-stone-500">Teléfono</dt>
               <dd className="text-stone-700">{info.phone || "Sin teléfono"}</dd>
             </div>
             <div>
-              <dt className="text-xs font-medium uppercase tracking-wide text-stone-400">RFC</dt>
+              <dt className="text-xs text-stone-500">RFC</dt>
               <dd className="text-stone-700">{info.rfc || "Sin RFC"}</dd>
             </div>
           </div>
@@ -187,7 +188,7 @@ async function Settings() {
         </ActionForm>
       </section>
       <div>
-        <p className="mb-2 text-center text-xs font-semibold uppercase tracking-[0.16em] text-stone-400">
+        <p className="mb-2 text-center text-sm font-medium text-stone-500">
           Vista previa
         </p>
         <TicketPreview info={info} />
@@ -196,53 +197,19 @@ async function Settings() {
   );
 
   const system = (
-    <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-      <div className={`${card} flex items-center gap-3`}>
-        <span className="grid size-10 place-items-center rounded-xl bg-brand-50 text-brand-600">
-          <IconUsers className="size-5" />
-        </span>
-        <div>
-          <p className="text-xs font-medium uppercase tracking-wide text-stone-400">Mesas</p>
-          <p className="text-lg font-bold tabular-nums text-stone-900">
-            {allTables.filter((table) => table.kind === "mesa").length}
-          </p>
-        </div>
-      </div>
-      <div className={`${card} flex items-center gap-3`}>
-        <span className="grid size-10 place-items-center rounded-xl bg-amber-50 text-amber-600">
-          <IconChair className="size-5" />
-        </span>
-        <div>
-          <p className="text-xs font-medium uppercase tracking-wide text-stone-400">Sillas sueltas</p>
-          <p className="text-lg font-bold tabular-nums text-stone-900">
-            {chairs.reduce((sum, group) => sum + group.seats, 0)}
-          </p>
-        </div>
-      </div>
-      <div className={`${card} flex items-center gap-3`}>
-        <span className="grid size-10 place-items-center rounded-xl bg-emerald-50 text-emerald-600">
-          <IconMenuBook className="size-5" />
-        </span>
-        <div>
-          <p className="text-xs font-medium uppercase tracking-wide text-stone-400">Platillos</p>
-          <p className="text-lg font-bold tabular-nums text-stone-900">{menu.length}</p>
-        </div>
-      </div>
-      <div className={`${card} flex items-center gap-3`}>
-        <span className="grid size-10 place-items-center rounded-xl bg-sky-50 text-sky-600">
-          <IconDevices className="size-5" />
-        </span>
-        <div>
-          <p className="text-xs font-medium uppercase tracking-wide text-stone-400">Pantallas</p>
-          <p className="text-lg font-bold tabular-nums text-stone-900">
-            {connected}/{allTables.length}
-          </p>
-        </div>
-      </div>
-      <section className={`${card} sm:col-span-2 xl:col-span-4`}>
+    <>
+      <Stats
+        items={[
+          { label: "Mesas", value: allTables.filter((table) => table.kind === "mesa").length },
+          { label: "Sillas sueltas", value: chairs.reduce((sum, group) => sum + group.seats, 0) },
+          { label: "Platillos", value: menu.length },
+          { label: "Pantallas conectadas", value: `${connected} de ${allTables.length}` },
+        ]}
+      />
+      <section className={`${card} mt-4`}>
         <h2 className="text-lg font-semibold tracking-tight text-stone-900">Sistema</h2>
         <p className="mt-1 text-sm text-stone-500">
-          EatFast para restaurantes. Los datos se guardan en Postgres (Supabase) y la información del
+          QRico para restaurantes. Los datos se guardan en Postgres (Supabase) y la información del
           restaurante se comparte con el panel y los tickets.
         </p>
         <div className="mt-4 flex flex-wrap gap-2">
@@ -253,15 +220,14 @@ async function Settings() {
           </span>
         </div>
       </section>
-    </div>
+    </>
   );
 
   return (
     <>
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <p className={eyebrow}>Configuración</p>
-          <h1 className="mt-1 text-3xl font-bold tracking-tight text-stone-900">Ajustes</h1>
+          <h1 className="text-2xl font-semibold tracking-tight text-stone-900 sm:text-3xl">Ajustes</h1>
           <p className="mt-1 text-stone-500">
             Personaliza los datos del restaurante, el ticket y revisa el estado del sistema.
           </p>

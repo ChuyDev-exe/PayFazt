@@ -15,7 +15,7 @@ import {
 import { requireStaff } from "@/Libs/Auth";
 import { products, type Product } from "@/Libs/Pos";
 import { PHOTO_URL_MAX } from "@/Libs/Photo";
-import { badge, button, buttonDanger, buttonPrimary, buttonSuccess, card, eyebrow, input } from "../ui";
+import { badge, button, buttonDanger, buttonPrimary, buttonSuccess, card, input } from "../ui";
 
 export const metadata = { title: "Menú" };
 
@@ -181,7 +181,7 @@ function ProductCard({ product }: { product: Product }) {
   return (
     <li
       data-soldout={product.available ? "false" : "true"}
-      className="overflow-hidden rounded-2xl border border-stone-200/80 bg-white shadow-soft transition hover:shadow-lift"
+      className="overflow-hidden rounded-2xl border border-stone-200 bg-white"
     >
       <div className="flex gap-4 p-4">
         <div className="relative size-24 shrink-0">
@@ -195,7 +195,7 @@ function ProductCard({ product }: { product: Product }) {
               className={`size-24 rounded-xl object-cover ${product.available ? "" : "grayscale"}`}
             />
           ) : (
-            <div className="grid size-24 place-items-center rounded-xl bg-gradient-to-br from-stone-100 to-stone-50 text-stone-400">
+            <div className="grid size-24 place-items-center rounded-xl bg-stone-100 text-stone-400">
               <IconMenuBook className="size-7" />
             </div>
           )}
@@ -284,8 +284,7 @@ async function Menu() {
     <>
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <p className={eyebrow}>Catálogo</p>
-          <h1 className="mt-1 text-3xl font-bold tracking-tight text-stone-900">Menú</h1>
+          <h1 className="text-2xl font-semibold tracking-tight text-stone-900 sm:text-3xl">Menú</h1>
           <p className="mt-1 text-stone-500">
             {menu.length} {menu.length === 1 ? "platillo" : "platillos"} · {available}{" "}
             {available === 1 ? "disponible" : "disponibles"} · {soldout}{" "}

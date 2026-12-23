@@ -278,7 +278,7 @@ export function ProductPicker({ products }: { products: Product[] }) {
     <div className="flex flex-col gap-4">
       <fieldset>
         <legend className="mb-2 text-sm font-medium text-stone-600">Platillo</legend>
-        <div className="scrollbar-thin grid max-h-72 grid-cols-1 gap-2 overflow-y-auto pr-1 sm:grid-cols-2">
+        <div className="scrollbar-thin grid max-h-80 grid-cols-1 gap-2 overflow-y-auto pr-1 sm:grid-cols-[repeat(auto-fill,minmax(13rem,1fr))] lg:max-h-[28rem]">
           {products.map((p) => (
             <label key={p.id} className="relative cursor-pointer">
               <input
@@ -306,7 +306,7 @@ export function ProductPicker({ products }: { products: Product[] }) {
                   </span>
                 )}
                 <span className="min-w-0">
-                  <span className="block truncate text-sm font-semibold text-stone-800">{p.name}</span>
+                  <span className="line-clamp-2 text-sm font-semibold leading-snug text-stone-800">{p.name}</span>
                   <span className="block text-xs text-stone-500">
                     {p.available ? money(p.priceCents) : "Agotado"}
                   </span>
@@ -326,7 +326,7 @@ export function ProductPicker({ products }: { products: Product[] }) {
               return (
                 <label key={`${product.id}-${option}`} className="cursor-pointer">
                   <input type="checkbox" name="options" value={option} className="peer sr-only" />
-                  <span className="inline-flex items-center gap-2 rounded-full border border-stone-200 bg-white px-3 py-1.5 text-sm font-medium text-stone-600 transition hover:border-stone-300 peer-checked:border-brand-500 peer-checked:bg-brand-50 peer-checked:text-brand-800 peer-focus-visible:ring-4 peer-focus-visible:ring-brand-500/20">
+                  <span className="inline-flex min-h-10 items-center gap-2 rounded-full border border-stone-200 bg-white px-3.5 text-sm font-medium text-stone-600 transition hover:border-stone-300 peer-checked:border-brand-500 peer-checked:bg-brand-50 peer-checked:text-brand-800 peer-focus-visible:ring-4 peer-focus-visible:ring-brand-500/20">
                     {option}
                     {extra > 0 && <span className="text-xs font-semibold text-stone-400">+{money(extra)}</span>}
                   </span>
@@ -342,7 +342,7 @@ export function ProductPicker({ products }: { products: Product[] }) {
         <div className="flex items-center gap-1">
           <button
             type="button"
-            className={`${buttonIcon} size-8`}
+            className={`${buttonIcon} size-10`}
             onClick={() => setSafeQuantity(quantity - 1)}
             aria-label="Menos"
           >
@@ -360,7 +360,7 @@ export function ProductPicker({ products }: { products: Product[] }) {
           />
           <button
             type="button"
-            className={`${buttonIcon} size-8`}
+            className={`${buttonIcon} size-10`}
             onClick={() => setSafeQuantity(quantity + 1)}
             aria-label="Más"
           >

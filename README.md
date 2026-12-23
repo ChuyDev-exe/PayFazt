@@ -1,8 +1,8 @@
 <div align="center">
 
-<img src="docs/banner.svg" alt="EatFast — punto de venta para restaurantes" width="100%" />
+<img src="docs/banner.svg" alt="QRico — punto de venta para restaurantes" width="100%" />
 
-# EatFast
+# QRico
 
 **El punto de venta que conecta tu salón, tu menú y tus mesas con CoDi.**
 
@@ -54,7 +54,7 @@
 | **Ajustes** | Nombre, dirección, teléfono, RFC y mensaje del ticket del restaurante. |
 | **API** | API para el panel, para el ESP32 y eventos SSE para actualizar la interfaz. |
 
-### Lo que hace diferente a EatFast
+### Lo que hace diferente a QRico
 
 - **Sin nube obligatoria:** el panel, la base de datos y los ESP32 viven en la red del restaurante.
 - **El servidor manda:** el ESP32 siempre redibuja con la respuesta completa del pedido.
@@ -293,7 +293,7 @@ npm run demo
 
 Eso levanta el POS con un pey simulado y una base desechable en `demo-db/`, sin usar Supabase. Después importa `postman/` en Postman:
 
-- Elige el environment **EatFast - Local**.
+- Elige el environment **QRico - Local**.
 - Pon la contraseña del panel en `adminPassword`.
 - Ejecuta **Correr todo: pedido y pago** (16 escenarios).
 - Para eventos en vivo usa **10. Eventos en vivo (panel) → Escuchar cambios (SSE)**.
@@ -340,7 +340,9 @@ scripts/copiar-a-supabase.mjs  Copia los datos de pos.db a Supabase
 
 - [`docs/prompt-esp32.md`](docs/prompt-esp32.md) — contrato completo del firmware ESP32.
 - [`docs/linkedin/`](docs/linkedin/) — imágenes para publicar en LinkedIn (5 cuadradas de 1800×1800 y una horizontal de 1800×941).
-- `/conoce` — presentación pública de EatFast; quien entra a la raíz sin sesión la ve ahí mismo.
+- `/conoce` — presentación pública de QRico; quien entra a la raíz sin sesión la ve ahí mismo.
+- `/proceso` y `/quienes-somos` — cómo se hizo QRico y quién lo hace; también públicas.
+- `/demo` — las dos pantallas del dispositivo en WebAssembly, con un servidor simulado en el navegador (`app/demo/servidor.ts`): no toca la base ni pey, y el QR es de prueba. El firmware compilado va en `public/demo/` (`mesa.js/.wasm` y `llevar.js/.wasm`); el contrato está en `docs/prompt-esp32-wasm.md`.
 - [`docs/prompt-esp32-llevar.md`](docs/prompt-esp32-llevar.md) — prompt para el firmware de la pantalla para llevar.
 - [`docs/prompt-rediseno-ui-esp32.md`](docs/prompt-rediseno-ui-esp32.md) — prompt para rediseñar la UI del dispositivo con el estilo del panel.
 - [`postman/`](postman/) — colección y environments listos para importar.

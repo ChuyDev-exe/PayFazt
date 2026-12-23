@@ -5,7 +5,7 @@ import { RestaurantDesigner, type DesignChair, type DesignTable } from "@/app/co
 import { IconArrowLeft, IconChair, IconGrid, IconUsers } from "@/app/icons";
 import { requireStaff } from "@/Libs/Auth";
 import { chairGroups, openOrders, tables } from "@/Libs/Pos";
-import { button, eyebrow } from "../ui";
+import { button } from "../ui";
 
 export const metadata = { title: "Diseño" };
 
@@ -41,8 +41,7 @@ async function Design() {
     <>
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <p className={eyebrow}>Plano del salón</p>
-          <h1 className="mt-1 text-3xl font-bold tracking-tight text-stone-900">
+          <h1 className="text-2xl font-semibold tracking-tight text-stone-900 sm:text-3xl">
             Diseño del restaurante
           </h1>
           <p className="mt-1 max-w-2xl text-stone-500">

@@ -2,8 +2,9 @@ export type TableTone = "free" | "open" | "paying" | "cash" | "neutral" | "selec
 
 const tones: Record<TableTone, { body: string; chair: string; dot: string; caption: string }> = {
   free: {
-    body: "border-emerald-300 bg-emerald-50 text-emerald-950",
-    chair: "bg-emerald-200 ring-1 ring-emerald-300",
+    // Tranquila a propósito: resaltan las mesas que necesitan algo.
+    body: "border-stone-300 bg-white text-stone-700",
+    chair: "bg-stone-200 ring-1 ring-stone-300",
     dot: "bg-emerald-500",
     caption: "text-emerald-700",
   },
@@ -46,6 +47,7 @@ export function TableShape({
   seats,
   tone = "neutral",
   caption,
+  amount,
   className = "",
 }: {
   name: string;
@@ -53,6 +55,7 @@ export function TableShape({
   seats: number;
   tone?: TableTone;
   caption?: string;
+  amount?: string;
   className?: string;
 }) {
   const style = tones[tone];
@@ -79,7 +82,7 @@ export function TableShape({
 
   return (
     <div
-      className={`relative flex h-full w-full items-center justify-center border-2 shadow-sm transition ${style.body} ${
+      className={`relative flex h-full w-full items-center justify-center border-2 ${style.body} ${
         shape === "round" ? "rounded-full" : "rounded-2xl"
       } ${className}`}
     >
@@ -92,14 +95,15 @@ export function TableShape({
         />
       ))}
       <div className="relative z-10 flex max-w-full flex-col items-center px-1.5 text-center">
-        <span className="max-w-full truncate text-[11px] font-semibold leading-tight sm:text-xs">
+        <span className="max-w-full truncate text-xs font-semibold leading-tight sm:text-sm">
           {name}
         </span>
         {caption && (
-          <span className={`mt-0.5 max-w-full truncate text-[9px] font-medium ${style.caption}`}>
+          <span className={`mt-0.5 max-w-full truncate text-[11px] font-medium leading-tight ${style.caption}`}>
             {caption}
           </span>
         )}
+        {amount && <span className="mt-0.5 max-w-full truncate text-xs font-semibold leading-tight tabular-nums">{amount}</span>}
       </div>
       <span
         aria-hidden="true"

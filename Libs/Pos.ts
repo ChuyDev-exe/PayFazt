@@ -468,7 +468,7 @@ export type Restaurant = {
 };
 
 const defaultRestaurant: Restaurant = {
-  name: "EatFast",
+  name: "QRico",
   address: "",
   phone: "",
   rfc: "",

@@ -574,7 +574,7 @@ export function RestaurantDesigner({
               minWidth: `${Math.round(720 * zoom)}px`,
             }}
           >
-            <span className="pointer-events-none absolute left-4 top-3 text-[10px] font-semibold uppercase tracking-[0.2em] text-stone-300">
+            <span className="pointer-events-none absolute left-4 top-3 text-xs text-stone-400">
               Salón
             </span>
 
@@ -719,17 +719,12 @@ export function RestaurantDesigner({
                             : { shape },
                         )
                       }
-                      className={`inline-flex items-center justify-center gap-1.5 rounded-lg px-2 py-1.5 text-xs font-medium transition ${
+                      className={`rounded-lg py-1.5 text-center text-xs font-medium transition ${
                         selectedTable.shape === shape
                           ? "bg-brand-600 text-white shadow-sm"
                           : "text-stone-500 hover:bg-stone-100"
                       }`}
                     >
-                      <span
-                        className={`size-3.5 border-2 ${
-                          shape === "round" ? "rounded-full" : "rounded-[3px]"
-                        } ${selectedTable.shape === shape ? "border-white" : "border-stone-400"}`}
-                      />
                       {shape === "round" ? "Redonda" : "Cuadrada"}
                     </button>
                   ))}

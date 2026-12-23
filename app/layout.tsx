@@ -5,7 +5,7 @@ import { Toaster } from "@/app/components/ui";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: { default: "EatFast", template: "%s · EatFast" },
+  title: { default: "QRico", template: "%s · QRico" },
   description: "Punto de venta para restaurantes",
 };
 

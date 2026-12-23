@@ -70,7 +70,7 @@ export function Toaster() {
   if (!items.length) return null;
 
   return createPortal(
-    <div className="pointer-events-none fixed inset-x-3 bottom-4 z-[70] flex flex-col items-end gap-2 sm:inset-x-auto sm:right-5 sm:bottom-5 sm:w-96">
+    <div className="pointer-events-none fixed inset-x-3 bottom-18 z-[70] flex flex-col items-end gap-2 sm:inset-x-auto sm:right-5 sm:w-96 lg:bottom-5">
       {items.map(({ id, message, kind }) => {
         const { ring, icon, Icon } = toastStyle[kind];
         return (
@@ -236,6 +236,12 @@ export function DialogButton({
 
 // --- Pestañas -------------------------------------------------------------
 
+const tabList = "no-scrollbar flex gap-1 overflow-x-auto shadow-[inset_0_-1px_var(--color-stone-200)]";
+const tabClass = (selected: boolean) =>
+  `inline-flex min-h-11 shrink-0 cursor-pointer items-center gap-1.5 border-b-2 px-3 text-sm font-medium transition-colors focus-visible:-outline-offset-2 ${
+    selected ? "border-brand-600 text-stone-900" : "border-transparent text-stone-500 hover:text-stone-900"
+  }`;
+
 export type TabItem = {
   id: string;
   label: string;
@@ -258,7 +264,7 @@ export function Tabs({
     <div className={className}>
       <div
         role="tablist"
-        className="no-scrollbar flex gap-1 overflow-x-auto rounded-2xl border border-stone-200/80 bg-white p-1.5 shadow-soft"
+        className={tabList}
       >
         {tabs.map((tab) => {
           const selected = active === tab.id;
@@ -269,18 +275,12 @@ export function Tabs({
               type="button"
               aria-selected={selected}
               onClick={() => setActive(tab.id)}
-              className={`inline-flex shrink-0 cursor-pointer items-center gap-2 rounded-xl px-3.5 py-2 text-sm font-medium transition ${
-                selected
-                  ? "bg-brand-600 text-white shadow-sm shadow-brand-600/25"
-                  : "text-stone-600 hover:bg-stone-100 hover:text-stone-900"
-              }`}
+              className={tabClass(selected)}
             >
               {tab.label}
               {tab.count !== undefined && (
                 <span
-                  className={`rounded-full px-1.5 py-0.5 text-[11px] font-semibold tabular-nums ${
-                    selected ? "bg-white/20 text-white" : "bg-stone-100 text-stone-500"
-                  }`}
+                  className="text-xs tabular-nums text-stone-500"
                 >
                   {tab.count}
                 </span>
@@ -317,10 +317,10 @@ export function MenuTabs({
   ];
 
   return (
-    <div>
+    <div className="mt-6">
       <div
         role="tablist"
-        className="no-scrollbar flex gap-1 overflow-x-auto rounded-2xl border border-stone-200/80 bg-white p-1.5 shadow-soft"
+        className={tabList}
       >
         {tabs.map((tab) => {
           const selected = status === tab.id;
@@ -331,17 +331,11 @@ export function MenuTabs({
               type="button"
               aria-selected={selected}
               onClick={() => setStatus(tab.id)}
-              className={`inline-flex shrink-0 cursor-pointer items-center gap-2 rounded-xl px-3.5 py-2 text-sm font-medium transition ${
-                selected
-                  ? "bg-brand-600 text-white shadow-sm shadow-brand-600/25"
-                  : "text-stone-600 hover:bg-stone-100 hover:text-stone-900"
-              }`}
+              className={tabClass(selected)}
             >
               {tab.label}
               <span
-                className={`rounded-full px-1.5 py-0.5 text-[11px] font-semibold tabular-nums ${
-                  selected ? "bg-white/20 text-white" : "bg-stone-100 text-stone-500"
-                }`}
+                className="text-xs tabular-nums text-stone-500"
               >
                 {tab.count}
               </span>
@@ -358,7 +352,7 @@ export function MenuTabs({
 
 // --- Otros ----------------------------------------------------------------
 
-export function PasswordField({ defaultValue }: { defaultValue?: string }) {
+export function PasswordField({ describedBy }: { describedBy?: string }) {
   const [visible, setVisible] = useState(false);
   return (
     <div className="relative">
@@ -369,16 +363,16 @@ export function PasswordField({ defaultValue }: { defaultValue?: string }) {
         autoComplete="current-password"
         autoFocus
         required
-        defaultValue={defaultValue}
-        className={`${input} pr-12`}
+        aria-describedby={describedBy}
+        className={`${input} min-h-12 pr-14`}
       />
       <button
         type="button"
         onClick={() => setVisible((value) => !value)}
         aria-label={visible ? "Ocultar contraseña" : "Mostrar contraseña"}
-        className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded-lg p-2 text-stone-400 transition hover:bg-stone-100 hover:text-stone-700"
+        className="absolute right-1 top-1/2 grid size-10 -translate-y-1/2 cursor-pointer place-items-center rounded-lg text-stone-500 transition-colors hover:bg-stone-100 hover:text-stone-700"
       >
-        {visible ? <IconEyeOff className="size-4" /> : <IconEye className="size-4" />}
+        {visible ? <IconEyeOff className="size-5" /> : <IconEye className="size-5" />}
       </button>
     </div>
   );

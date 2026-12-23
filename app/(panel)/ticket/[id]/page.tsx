@@ -25,14 +25,14 @@ async function Ticket({ params }: PageProps<"/ticket/[id]">) {
   return (
     <article className="mx-auto flex w-full max-w-sm flex-col gap-4 rounded-2xl border border-stone-200 bg-white p-6 text-sm shadow-soft print:w-[72mm] print:max-w-none print:rounded-none print:border-0 print:p-0 print:shadow-none">
       <header className="text-center">
-        <span className="mx-auto grid size-11 place-items-center rounded-2xl bg-gradient-to-br from-brand-500 to-rose-500 text-white shadow-md shadow-brand-500/25 print:hidden">
+        <span className="mx-auto grid size-11 place-items-center rounded-xl bg-brand-600 text-white print:hidden">
           <IconChef className="size-6" />
         </span>
         <h1 className="mt-2 text-lg font-bold tracking-tight text-stone-900">{info.name}</h1>
         {info.address && <p className="text-[11px] text-stone-500">{info.address}</p>}
         {info.phone && <p className="text-[11px] text-stone-500">Tel. {info.phone}</p>}
         {info.rfc && <p className="text-[11px] text-stone-500">RFC {info.rfc}</p>}
-        <p className="mt-1 text-[11px] font-semibold uppercase tracking-[0.2em] text-stone-400">
+        <p className="mt-1 text-xs text-stone-500">
           Ticket de cuenta
         </p>
       </header>
@@ -73,7 +73,7 @@ async function Ticket({ params }: PageProps<"/ticket/[id]">) {
       </section>
 
       <section className="space-y-1">
-        <p className="text-[11px] font-semibold uppercase tracking-wide text-stone-400">Pagos</p>
+        <p className="text-xs font-medium text-stone-500">Pagos</p>
         {order.paid.map((payment, i) => (
           <Row
             key={payment.id}

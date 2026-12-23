@@ -25,37 +25,25 @@ export function NavLinks({ compact = false }: { compact?: boolean }) {
   const pathname = usePathname();
 
   return (
-    <ul className={compact ? "flex items-center gap-1" : "flex flex-col gap-1"}>
+    <ul className={compact ? "mx-auto flex max-w-lg justify-between" : "flex flex-col gap-1"}>
       {links.map(({ href, label, icon: Icon }) => {
-        const active = pathname === href;
+        // La cuenta de una mesa y su ticket son parte del salón.
+        const active = pathname === href || (href === "/" && /^\/(mesa|ticket)\//.test(pathname));
         return (
           <li key={href}>
             <Link
               href={href}
               aria-current={active ? "page" : undefined}
-              className={
-                compact
-                  ? `inline-flex items-center gap-2 whitespace-nowrap rounded-xl px-3 py-2 text-sm font-medium transition ${
-                      active
-                        ? "bg-brand-100 text-brand-800"
-                        : "text-stone-600 hover:bg-stone-100 hover:text-stone-900"
-                    }`
-                  : `group flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition ${
-                      active
-                        ? "bg-brand-50 text-brand-800 shadow-[inset_0_0_0_1px_var(--color-brand-200)]"
-                        : "text-stone-600 hover:bg-stone-100/80 hover:text-stone-900"
-                    }`
-              }
+              className={`flex font-medium transition-colors ${
+                compact ? "h-14 flex-col items-center justify-center gap-1 px-1 text-[11px]" : "min-h-11 items-center gap-3 rounded-xl px-3 text-sm"
+              } ${
+                active
+                  ? `text-brand-800 ${compact ? "" : "bg-brand-50"}`
+                  : `text-stone-600 hover:text-stone-900 ${compact ? "" : "hover:bg-stone-100"}`
+              }`}
             >
-              <Icon
-                className={`size-5 shrink-0 ${
-                  active ? "text-brand-600" : "text-stone-400 group-hover:text-stone-600"
-                }`}
-              />
+              <Icon className={`size-5 shrink-0 ${active ? "text-brand-600" : "text-stone-400"}`} />
               {label}
-              {active && !compact && (
-                <span className="ml-auto size-1.5 rounded-full bg-brand-500" aria-hidden="true" />
-              )}
             </Link>
           </li>
         );

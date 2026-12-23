@@ -1,8 +1,8 @@
 {
   "info": {
-    "name": "EatFast",
+    "name": "QRico",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
-    "description": "API del ESP32 y del panel de EatFast.\n\n1. Elige un environment y pon la contraseña del panel en `adminPassword`.\n2. Agrega al menos un platillo en el panel (/menu).\n3. Ejecuta las carpetas en orden. La 0 genera el token del dispositivo.\n\nEl ESP32 consulta el pedido con `GET /api/device/order?v=<X-Version>`: el servidor espera hasta 25 segundos a que algo cambie y responde con `X-Version` y `X-Menu`. El panel usa `GET /api/events` (SSE) para enterarse en vivo.\n\nLos montos van en centavos. Los errores responden `{\"error\": \"...\"}`.\n\nGenerar un QR llama a pey en producción: el QR es real y se puede pagar."
+    "description": "API del ESP32 y del panel de QRico.\n\n1. Elige un environment y pon la contraseña del panel en `adminPassword`.\n2. Agrega al menos un platillo en el panel (/menu).\n3. Ejecuta las carpetas en orden. La 0 genera el token del dispositivo.\n\nEl ESP32 consulta el pedido con `GET /api/device/order?v=<X-Version>`: el servidor espera hasta 25 segundos a que algo cambie y responde con `X-Version` y `X-Menu`. El panel usa `GET /api/events` (SSE) para enterarse en vivo.\n\nLos montos van en centavos. Los errores responden `{\"error\": \"...\"}`.\n\nGenerar un QR llama a pey en producción: el QR es real y se puede pagar."
   },
   "auth": {
     "type": "bearer",
@@ -7332,7 +7332,7 @@
             "url": "{{peyUrl}}/codi/qr",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"amount\": 0.01,\n  \"concept\": \"Prueba EatFast\",\n  \"expiration\": 360,\n  \"numRef\": \"1\"\n}",
+              "raw": "{\n  \"amount\": 0.01,\n  \"concept\": \"Prueba QRico\",\n  \"expiration\": 360,\n  \"numRef\": \"1\"\n}",
               "options": {
                 "raw": {
                   "language": "json"

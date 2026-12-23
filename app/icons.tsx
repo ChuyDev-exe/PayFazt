@@ -272,13 +272,6 @@ export const IconBell = (p: IconProps) => (
   </Svg>
 );
 
-export const IconSparkles = (p: IconProps) => (
-  <Svg {...p}>
-    <path d="m12 3 1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9Z" />
-    <path d="M19 15v3M20.5 16.5h-3M5 3v2M6 4H4" />
-  </Svg>
-);
-
 export const IconEye = (p: IconProps) => (
   <Svg {...p}>
     <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z" />

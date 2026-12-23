@@ -6,7 +6,6 @@ import { addItem, assignTable, cancelCharge, cancelOrder, releaseTable, setDisco
 import { ActionForm, ProductPicker, Refresh } from "@/app/client";
 import {
   IconArrowLeft,
-  IconLayout,
   IconMinus,
   IconPlus,
   IconReceipt,
@@ -16,9 +15,9 @@ import {
 import { requireStaff } from "@/Libs/Auth";
 import { money } from "@/Libs/Money";
 import { lastOrder, products, syncPayments, tables, type Item } from "@/Libs/Pos";
-import { ChargeCards, ChargeForm } from "../../charges";
+import { ChargeCards, ChargeForm, NextStep } from "../../charges";
 import { DeviceStatus, DiscountRow, ItemLines, Row } from "../../lines";
-import { badge, button, buttonDanger, buttonIcon, buttonPrimary, card, eyebrow, input } from "../../ui";
+import { badge, button, buttonDanger, buttonIcon, buttonPrimary, card, input } from "../../ui";
 
 export const metadata = { title: "Mesa" };
 
@@ -42,7 +41,7 @@ function QuantityButton({
       <input type="hidden" name="tableId" value={tableId} />
       <input type="hidden" name="itemId" value={item.id} />
       <input type="hidden" name="quantity" value={quantity} />
-      <button className={`${buttonIcon} size-8`} aria-label={label}>
+      <button className={`${buttonIcon} size-10`} aria-label={label}>
         {children}
       </button>
     </ActionForm>
@@ -66,52 +65,61 @@ async function TableOrder({ params }: PageProps<"/mesa/[id]">) {
       : order.pending || order.status === "paying"
         ? { label: "Esperando pago", className: "bg-sky-50 text-sky-700", dot: "bg-sky-500" }
         : { label: order.items.length ? "Pidiendo" : "Asignada", className: "bg-amber-50 text-amber-700", dot: "bg-amber-500" };
-  const deviceState = table.connected
-    ? { label: "Pantalla conectada", className: "bg-emerald-50 text-emerald-700", dot: "bg-emerald-500" }
-    : table.seenAt
-      ? { label: "Pantalla sin conexión", className: "bg-rose-50 text-rose-700", dot: "bg-rose-500" }
-      : { label: "Sin pantalla conectada", className: "bg-stone-100 text-stone-500", dot: "bg-stone-400" };
-
   return (
     <>
       <Refresh />
 
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <Link
-            href="/"
-            className="inline-flex items-center gap-1.5 text-sm font-medium text-stone-500 transition hover:text-stone-900"
-          >
-            <IconArrowLeft className="size-4" /> Salón
-          </Link>
-          <p className={`${eyebrow} mt-3`}>Cuenta de la mesa</p>
-          <h1 className="mt-1 text-3xl font-bold tracking-tight text-stone-900">{table.name}</h1>
-          <div className="mt-2 flex flex-wrap items-center gap-2">
-            <span className={`${badge} ${status.className}`}>
-              <span className={`size-1.5 rounded-full ${status.dot}`} />
-              {status.label}
-            </span>
-            <span className={`${badge} ${deviceState.className}`}>
-              <span className={`size-1.5 rounded-full ${deviceState.dot}`} />
-              {deviceState.label}
-            </span>
-            <span className={`${badge} bg-stone-100 text-stone-500`}>
-              <IconUsers className="size-3.5" /> {table.seats} personas
-            </span>
-          </div>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          <Link className={button} href="/diseno">
-            <IconLayout className="size-4" /> Ver plano
-          </Link>
-          <Link className={button} href="/">
-            <IconReceipt className="size-4" /> Cuentas abiertas
-          </Link>
-        </div>
+      <Link
+        href="/"
+        className="inline-flex min-h-10 items-center gap-1.5 text-sm font-medium text-stone-600 transition-colors hover:text-stone-900"
+      >
+        <IconArrowLeft className="size-4" /> Salón
+      </Link>
+      <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-2">
+        <h1 className="text-2xl font-semibold tracking-tight text-stone-900 sm:text-3xl">{table.name}</h1>
+        <span className={`${badge} ${status.className}`}>
+          <span className={`size-1.5 rounded-full ${status.dot}`} />
+          {status.label}
+        </span>
+        <p className="flex flex-wrap items-center gap-x-4 text-sm text-stone-500">
+          <span className="inline-flex items-center gap-1.5">
+            <IconUsers className="size-4" /> {table.seats} personas
+          </span>
+          <span>
+            Pantalla: <DeviceStatus table={table} />
+          </span>
+        </p>
       </div>
 
-      <div className="mt-6 grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_390px]">
-        <div className="flex flex-col gap-4">
+      <div className="mt-5 grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_400px] lg:grid-rows-[auto_1fr]">
+        {/* La cuenta: primero en el celular, a la derecha en pantallas grandes. */}
+        <div className="flex min-w-0 flex-col gap-4 lg:col-start-2">
+          {!order ? (
+            <section className={card}>
+              <p className="text-sm font-semibold text-stone-900">La mesa está libre</p>
+              <p className="mt-1 text-sm text-stone-500">Al asignarla se enciende su pantalla.</p>
+              <ActionForm action={assignTable} success="Mesa asignada" className="mt-3">
+                <input type="hidden" name="tableId" value={id} />
+                <button className={`${buttonPrimary} w-full`}>Asignar mesa</button>
+              </ActionForm>
+            </section>
+          ) : (
+            !order.items.length && (
+              <section className={card}>
+                <p className="text-sm font-semibold text-stone-900">Mesa asignada</p>
+                <p className="mt-1 text-sm text-stone-500">Si se fueron sin pedir, libérala para apagar su pantalla.</p>
+                <ActionForm
+                  action={releaseTable}
+                  success="Mesa liberada"
+                  confirm={`¿Liberar ${table.name}?`}
+                  className="mt-3"
+                >
+                  <input type="hidden" name="tableId" value={id} />
+                  <button className={`${button} w-full`}>Liberar mesa</button>
+                </ActionForm>
+              </section>
+            )
+          )}
           <section className={card}>
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-stone-100 pb-3">
               <div>
@@ -120,9 +128,6 @@ async function TableOrder({ params }: PageProps<"/mesa/[id]">) {
                   {order ? `Cuenta #${order.id}` : "Todavía no hay platillos"}
                 </p>
               </div>
-              <p className="text-xs text-stone-400">
-                Pantalla: <DeviceStatus table={table} />
-              </p>
             </div>
 
             {!order?.items.length ? (
@@ -132,7 +137,7 @@ async function TableOrder({ params }: PageProps<"/mesa/[id]">) {
                 </span>
                 <p className="font-semibold text-stone-700">No hay platillos en la cuenta</p>
                 <p className="max-w-xs text-sm text-stone-500">
-                  Usa el panel de la derecha para agregar el primer platillo.
+                  Agrega el primero del menú, o espera a que pidan desde su pantalla.
                 </p>
               </div>
             ) : (
@@ -173,7 +178,7 @@ async function TableOrder({ params }: PageProps<"/mesa/[id]">) {
                           <input type="hidden" name="itemId" value={item.id} />
                           <input type="hidden" name="quantity" value={0} />
                           <button
-                            className={`${buttonIcon} size-8 text-rose-600 hover:border-rose-200 hover:bg-rose-50 hover:text-rose-700`}
+                            className={`${buttonIcon} size-10 text-rose-600 hover:border-rose-200 hover:bg-rose-50 hover:text-rose-700`}
                             aria-label={`Quitar ${item.name}`}
                           >
                             <IconTrash className="size-4" />
@@ -191,67 +196,23 @@ async function TableOrder({ params }: PageProps<"/mesa/[id]">) {
                 <Row label="Consumo" cents={order.subtotalCents} />
                 <DiscountRow order={order} />
                 {order.paidCents > 0 && <Row label="Pagado" cents={order.paidCents} />}
-                <div className="flex justify-between gap-2 border-t border-dashed border-stone-200 pt-2 text-base font-bold text-stone-900">
+                <div className="flex justify-between gap-2 border-t border-dashed border-stone-200 pt-2 text-xl font-semibold text-stone-900">
                   <span>Total</span>
                   <span className="tabular-nums">{money(order.totalCents)}</span>
                 </div>
               </div>
             )}
+            {order && order.items.length > 0 && !order.pending && (
+              <div className="mt-4 flex">
+                <NextStep order={order} />
+              </div>
+            )}
           </section>
-
-          {order && <ChargeCards order={order} />}
-
-          {order && order.paid.length > 0 && (
-            <section className={card}>
-              <h2 className="text-base font-semibold text-stone-900">Pagos recibidos</h2>
-              <ul className="mt-2 space-y-1.5 text-sm">
-                {order.paid.map((payment, i) => (
-                  <li key={payment.id} className="flex items-center gap-3 rounded-xl bg-stone-50/70 px-3 py-2">
-                    <span className="grid size-7 place-items-center rounded-full bg-emerald-100 text-emerald-600">
-                      <IconReceipt className="size-3.5" />
-                    </span>
-                    <span className="mr-auto font-medium text-stone-600">
-                      Pago {i + 1} · {paymentName[payment.method]}
-                    </span>
-                    <span className="font-semibold tabular-nums text-stone-900">
-                      {money(payment.baseCents + payment.tipCents)}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            </section>
-          )}
         </div>
 
-        <div className="flex flex-col gap-4 lg:sticky lg:top-6">
-          {!order ? (
-            <section className={card}>
-              <p className="text-sm font-semibold text-stone-900">La mesa está libre</p>
-              <p className="mt-1 text-sm text-stone-500">Al asignarla se enciende su pantalla.</p>
-              <ActionForm action={assignTable} success="Mesa asignada" className="mt-3">
-                <input type="hidden" name="tableId" value={id} />
-                <button className={`${buttonPrimary} w-full`}>Asignar mesa</button>
-              </ActionForm>
-            </section>
-          ) : (
-            !order.items.length && (
-              <section className={card}>
-                <p className="text-sm font-semibold text-stone-900">Mesa asignada</p>
-                <p className="mt-1 text-sm text-stone-500">Si se fueron sin pedir, libérala para apagar su pantalla.</p>
-                <ActionForm
-                  action={releaseTable}
-                  success="Mesa liberada"
-                  confirm={`¿Liberar ${table.name}?`}
-                  className="mt-3"
-                >
-                  <input type="hidden" name="tableId" value={id} />
-                  <button className={`${button} w-full`}>Liberar mesa</button>
-                </ActionForm>
-              </section>
-            )
-          )}
+        <div className="flex min-w-0 flex-col gap-4 lg:col-start-1 lg:row-span-2 lg:row-start-1">
           {order?.pending ? (
-            <section className={`${card} border-sky-200 bg-gradient-to-br from-sky-50 to-white`}>
+            <section className="rounded-2xl border border-sky-200 bg-sky-50 p-4 sm:p-5">
               <p className="text-sm font-semibold text-sky-900">
                 {order.charges.length > 1 ? `${order.charges.length} cobros en curso` : "Cobro en curso"}
               </p>
@@ -295,62 +256,80 @@ async function TableOrder({ params }: PageProps<"/mesa/[id]">) {
             </section>
           )}
 
+          {order && <ChargeCards order={order} />}
+
           {order && <ChargeForm order={order} />}
 
-          {order && order.items.length > 0 && (
-            <section className={`${card} flex flex-col gap-4`}>
-              {!order.pending && (
-                <div>
-                  <h2 className="text-lg font-semibold tracking-tight text-stone-900">Descuento</h2>
-                  <p className="text-sm text-stone-500">Se aplica a toda la cuenta.</p>
-                  <ActionForm action={setDiscount} success="Descuento aplicado" className="mt-3 flex gap-2">
-                    <input type="hidden" name="id" value={order.id} />
-                    <input
-                      className={input}
-                      name="value"
-                      type="number"
-                      min="0.01"
-                      step="0.01"
-                      placeholder="10"
-                      aria-label="Descuento"
-                      required
-                    />
-                    <select className={`${input} w-auto`} name="kind" aria-label="Tipo de descuento">
+          {order && order.paid.length > 0 && (
+            <section className={card}>
+              <h2 className="text-base font-semibold text-stone-900">Pagos recibidos</h2>
+              <ul className="mt-2 space-y-1.5 text-sm">
+                {order.paid.map((payment, i) => (
+                  <li key={payment.id} className="flex items-center gap-3 rounded-xl bg-stone-50/70 px-3 py-2">
+                    <span className="grid size-7 place-items-center rounded-full bg-emerald-100 text-emerald-600">
+                      <IconReceipt className="size-3.5" />
+                    </span>
+                    <span className="mr-auto font-medium text-stone-600">
+                      Pago {i + 1} · {paymentName[payment.method]}
+                    </span>
+                    <span className="font-semibold tabular-nums text-stone-900">
+                      {money(payment.baseCents + payment.tipCents)}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+        </div>
+
+        {order && order.items.length > 0 && (
+          <section className={`${card} flex min-w-0 flex-col gap-4 lg:col-start-2`}>
+            {!order.pending && (
+              <div>
+                <h2 className="text-lg font-semibold tracking-tight text-stone-900">Descuento</h2>
+                <p className="text-sm text-stone-500">Se aplica a toda la cuenta.</p>
+                <ActionForm action={setDiscount} success="Descuento aplicado" className="mt-3 flex gap-2">
+                  <input type="hidden" name="id" value={order.id} />
+                  <input
+                    className={input}
+                    name="value"
+                    type="number"
+                    min="0.01"
+                    step="0.01"
+                    placeholder="10"
+                    aria-label="Descuento"
+                    required
+                  />
+                  <span className="w-20 shrink-0">
+                    <select className={input} name="kind" aria-label="Tipo de descuento">
                       <option value="percent">%</option>
                       <option value="cents">$</option>
                     </select>
-                    <button className={button}>Aplicar</button>
-                  </ActionForm>
-                  {order.discountCents > 0 && (
-                    <ActionForm action={setDiscount} success="Descuento quitado" className="mt-2">
-                      <input type="hidden" name="id" value={order.id} />
-                      <input type="hidden" name="kind" value="percent" />
-                      <input type="hidden" name="value" value={0} />
-                      <button className={`${button} w-full`}>Quitar descuento</button>
-                    </ActionForm>
-                  )}
-                </div>
-              )}
-              {!order.paid.length && (
-                <ActionForm
-                  action={cancelOrder}
-                  success="Cuenta cancelada"
-                  confirm={`¿Cancelar la cuenta de ${table.name} por ${money(order.totalCents)}? No se cobrará, la mesa quedará libre y no se puede deshacer.`}
-                >
-                  <input type="hidden" name="id" value={order.id} />
-                  <button className={`${buttonDanger} w-full`}>Cancelar cuenta</button>
+                  </span>
+                  <button className={button}>Aplicar</button>
                 </ActionForm>
-              )}
-            </section>
-          )}
-
-          <section className="rounded-2xl border border-stone-200/80 bg-white/60 p-4 text-xs leading-relaxed text-stone-500">
-            <p className="font-semibold text-stone-700">Pedidos del comensal</p>
-            <p className="mt-1">
-              Lo que pida desde el ESP32 aparece aquí al instante.
-            </p>
+                {order.discountCents > 0 && (
+                  <ActionForm action={setDiscount} success="Descuento quitado" className="mt-2">
+                    <input type="hidden" name="id" value={order.id} />
+                    <input type="hidden" name="kind" value="percent" />
+                    <input type="hidden" name="value" value={0} />
+                    <button className={`${button} w-full`}>Quitar descuento</button>
+                  </ActionForm>
+                )}
+              </div>
+            )}
+            {!order.paid.length && (
+              <ActionForm
+                action={cancelOrder}
+                success="Cuenta cancelada"
+                confirm={`¿Cancelar la cuenta de ${table.name} por ${money(order.totalCents)}? No se cobrará, la mesa quedará libre y no se puede deshacer.`}
+              >
+                <input type="hidden" name="id" value={order.id} />
+                <button className={`${buttonDanger} w-full`}>Cancelar cuenta</button>
+              </ActionForm>
+            )}
           </section>
-        </div>
+        )}
       </div>
     </>
   );

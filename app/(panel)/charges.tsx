@@ -1,4 +1,4 @@
-import { cancelShare, chargeShare, confirmCash, payShareInCash } from "@/app/actions";
+import { cancelShare, chargeShare, confirmCash, payAtCounter, payShareInCash, placeOrder } from "@/app/actions";
 import { ActionForm } from "@/app/client";
 import { IconPhone, IconQr, IconWallet } from "@/app/icons";
 import { money } from "@/Libs/Money";
@@ -7,6 +7,47 @@ import { Qr, Row } from "./lines";
 import { badge, button, buttonPrimary, buttonSuccess, card, input } from "./ui";
 
 const TIPS = [0, 10, 15, 20];
+
+/** Lo que sigue con la cuenta de una mesa: recibir el efectivo, ordenar o cobrar en caja. */
+export function NextStep({ order }: { order: Order }) {
+  if (order.pending?.method === "efectivo")
+    return (
+      <ActionForm
+        action={confirmCash}
+        success="Pago en efectivo confirmado"
+        confirm={`¿Ya recibiste ${money(order.pending.amountCents)} de ${order.table}?`}
+        className="grow"
+      >
+        <input type="hidden" name="id" value={order.pending.id} />
+        <button className={`${buttonSuccess} w-full`}>Ya pagó {money(order.pending.amountCents)} en efectivo</button>
+      </ActionForm>
+    );
+  if (order.items.some((item) => !item.ordered))
+    return (
+      <ActionForm
+        action={placeOrder}
+        success="Platillos ordenados"
+        confirm={`¿Ordenar lo que agregó ${order.table}? Ya no lo podrá cambiar desde su pantalla.`}
+        className="grow"
+      >
+        <input type="hidden" name="tableId" value={order.tableId} />
+        <button className={`${buttonPrimary} w-full`}>Ordenar por el comensal</button>
+      </ActionForm>
+    );
+  return (
+    <ActionForm
+      action={payAtCounter}
+      success="Cuenta cobrada en caja"
+      confirm={`¿Ya cobraste en caja lo que falta de ${order.table}?`}
+      className="grow"
+    >
+      <input type="hidden" name="id" value={order.id} />
+      <button className={`${buttonPrimary} w-full`}>
+        <IconWallet className="size-4" /> Cobrar en caja
+      </button>
+    </ActionForm>
+  );
+}
 
 /** El personal elige los platillos y la propina de un comensal y genera su cobro. */
 export function ChargeForm({ order }: { order: Order }) {
@@ -29,44 +70,50 @@ export function ChargeForm({ order }: { order: Order }) {
         className="mt-4 flex flex-col gap-4"
       >
         <input type="hidden" name="id" value={order.id} />
-        <ul className="flex flex-col gap-2">
+        <ul className="flex flex-col gap-3">
           {left.map((item) => (
             <li key={item.id} className="flex items-center gap-3 text-sm">
               <label htmlFor={`qty-${item.id}`} className="min-w-0 grow">
-                <span className="block truncate font-medium text-stone-800">{item.name}</span>
+                <span className="block font-medium text-stone-800">{item.name}</span>
                 <span className="text-xs text-stone-500">
                   {money(item.priceCents)} c/u · faltan {item.unpaid}
                   {item.options.length > 0 && ` · ${item.options.join(", ")}`}
                 </span>
               </label>
-              <input
-                id={`qty-${item.id}`}
-                className={`${input} w-20 text-center`}
-                name={`qty-${item.id}`}
-                type="number"
-                min="0"
-                max={item.unpaid}
-                defaultValue={0}
-              />
+              <span className="w-20 shrink-0">
+                <input
+                  id={`qty-${item.id}`}
+                  className={`${input} text-center tabular-nums`}
+                  name={`qty-${item.id}`}
+                  type="number"
+                  inputMode="numeric"
+                  min="0"
+                  max={item.unpaid}
+                  defaultValue={0}
+                />
+              </span>
             </li>
           ))}
         </ul>
-        <label>
-          <span className="mb-1.5 block text-sm font-medium text-stone-600">Propina</span>
-          <select className={input} name="tipPercent" defaultValue="0">
+        <fieldset>
+          <legend className="mb-1.5 text-sm font-medium text-stone-600">Propina</legend>
+          <div className="grid grid-cols-4 gap-2">
             {TIPS.map((tip) => (
-              <option key={tip} value={tip}>
-                {tip} %
-              </option>
+              <label key={tip} className="cursor-pointer">
+                <input className="peer sr-only" type="radio" name="tipPercent" value={tip} defaultChecked={!tip} />
+                <span className="grid min-h-11 place-items-center rounded-xl border border-stone-200 text-sm font-medium tabular-nums text-stone-700 transition-colors hover:border-stone-300 peer-checked:border-brand-600 peer-checked:bg-brand-50 peer-checked:text-brand-800 peer-focus-visible:ring-4 peer-focus-visible:ring-brand-500/20">
+                  {tip} %
+                </span>
+              </label>
             ))}
-          </select>
-        </label>
+          </div>
+        </fieldset>
         <div className="grid grid-cols-2 gap-2">
           <button className={buttonPrimary} name="method" value="codi">
             <IconQr className="size-4" /> Generar QR
           </button>
           <button className={button} name="method" value="efectivo">
-            <IconWallet className="size-4" /> Cobro en efectivo
+            <IconWallet className="size-4" /> Efectivo
           </button>
         </div>
         <div className="flex flex-col gap-2 border-t border-stone-100 pt-4">

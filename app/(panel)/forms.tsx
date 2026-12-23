@@ -69,7 +69,7 @@ export function LinkDeviceForm({ tables, waiting }: { tables: { id: number; name
         </select>
       </label>
       <div className="rounded-xl border border-stone-200 bg-stone-50/70 p-3">
-        <p className="text-xs font-semibold uppercase tracking-wide text-stone-500">Esperando ahora</p>
+        <p className="text-sm font-medium text-stone-600">Esperando ahora</p>
         {waiting.length ? (
           <div className="mt-2 flex flex-wrap gap-1.5">
             {waiting.map((code) => (
