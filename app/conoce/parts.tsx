@@ -4,6 +4,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 
 import { IconCheck } from "@/app/icons";
+import { FloatingHeader } from "./floating-header";
 
 // Piezas que comparten la landing, /proceso y /quienes-somos.
 
@@ -75,8 +76,9 @@ function PageLinks({ current }: { current?: Page }) {
 /** Sin `current` es la landing: sus secciones van primero en el menú. */
 export function Header({ current }: { current?: Page }) {
   return (
-    <header className="sticky top-0 z-20 border-b border-stone-200/70 bg-cream-50/90 backdrop-blur">
-      <nav className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-5 py-3">
+    // La altura no cambia al flotar: solo se mueve con translate, para que la página no brinque.
+    <FloatingHeader className="group sticky top-0 z-20 border-b border-stone-200/70 bg-cream-50/90 backdrop-blur transition-[padding,background-color,border-color] duration-300 data-floating:border-transparent data-floating:bg-transparent data-floating:px-3 data-floating:backdrop-blur-none sm:data-floating:px-5">
+      <nav className="mx-auto flex max-w-6xl items-center justify-between gap-4 rounded-2xl border border-transparent px-5 py-3 transition-[translate,max-width,background-color,border-color,box-shadow] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] group-data-floating:max-w-5xl group-data-floating:translate-y-3 group-data-floating:border-stone-200/80 group-data-floating:bg-white/95 group-data-floating:shadow-lift group-data-floating:backdrop-blur motion-reduce:transition-none">
         {current ? <Link href="/conoce" aria-label="QRico, inicio"><Logo /></Link> : <Logo />}
         <div className="hidden items-center gap-6 text-sm font-medium text-stone-600 md:flex">
           {!current && (
@@ -91,7 +93,7 @@ export function Header({ current }: { current?: Page }) {
           Entrar al panel
         </Link>
       </nav>
-    </header>
+    </FloatingHeader>
   );
 }
 
